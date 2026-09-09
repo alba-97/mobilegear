@@ -21,19 +21,13 @@ const ProductList = memo(({ products, error, loading }: ProductListProps) => {
   if (loading) return <Spinner />;
   if (error)
     return (
-      <p
-        data-test="product-list-error"
-        className="text-center text-[#FF4500] text-sm mt-8"
-      >
+      <p data-test="product-list-error" className="text-center text-[#FF4500] text-sm mt-8">
         {error}
       </p>
     );
   if (products.length === 0)
     return (
-      <p
-        data-test="product-list-empty"
-        className="text-center text-[#7A7A8C] font-body mt-12"
-      >
+      <p data-test="product-list-empty" className="text-center text-[#7A7A8C] font-body mt-12">
         No products found.
       </p>
     );
@@ -52,10 +46,7 @@ const ProductList = memo(({ products, error, loading }: ProductListProps) => {
           transition={{ duration: 0.35, delay: i * 0.04 }}
           className="bg-[#13131C] border border-[#252535] hover:border-[#FF4500]/40 rounded-2xl overflow-hidden flex flex-col transition-colors duration-300 group"
         >
-          <Link
-            href={`/products/${product.id}`}
-            className="block overflow-hidden"
-          >
+          <Link href={`/products/${product.id}`} className="block overflow-hidden">
             <img
               src={product.img}
               alt={product.name}

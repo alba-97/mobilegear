@@ -98,10 +98,7 @@ const Register: React.FC = () => {
         className="w-full max-w-md"
       >
         <div className="mb-10">
-          <Link
-            href="/"
-            className="font-display text-2xl font-bold text-[#FF4500] tracking-tight"
-          >
+          <Link href="/" className="font-display text-2xl font-bold text-[#FF4500] tracking-tight">
             Mobile Gear
           </Link>
           <h1
@@ -122,11 +119,7 @@ const Register: React.FC = () => {
           </p>
         </div>
 
-        <form
-          data-test="register-form"
-          onSubmit={formik.handleSubmit}
-          className="space-y-5"
-        >
+        <form data-test="register-form" onSubmit={formik.handleSubmit} className="space-y-5">
           <div className="grid grid-cols-2 gap-4">
             {fields.slice(0, 2).map((field) => (
               <div key={field.id}>
@@ -179,9 +172,7 @@ const Register: React.FC = () => {
                 className="w-full bg-[#13131C] border border-[#252535] text-[#F0EEFF] rounded-lg px-4 py-3 font-body text-sm focus:outline-none focus:border-[#FF4500] transition-colors placeholder-[#3A3A4A]"
               />
               {formik.touched[field.id] && formik.errors[field.id] && (
-                <p className="mt-1.5 text-xs text-[#FF4500] font-body">
-                  {formik.errors[field.id]}
-                </p>
+                <p className="mt-1.5 text-xs text-[#FF4500] font-body">{formik.errors[field.id]}</p>
               )}
             </div>
           ))}

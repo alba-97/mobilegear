@@ -10,10 +10,7 @@ export interface AuthState {
   error: string | null;
 }
 
-const persistedUser =
-  typeof window !== "undefined"
-    ? window.localStorage.getItem("user")
-    : null;
+const persistedUser = typeof window !== "undefined" ? window.localStorage.getItem("user") : null;
 
 const initialState: AuthState = {
   user: persistedUser ? JSON.parse(persistedUser) : null,
@@ -29,9 +26,7 @@ export const registerUser = createAsyncThunk(
       return await authService.register(userData);
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
-        return rejectWithValue(
-          error.response?.data.message || "Registration failed",
-        );
+        return rejectWithValue(error.response?.data.message || "Registration failed");
       }
       return rejectWithValue("An unknown error occurred");
     }

@@ -6,16 +6,16 @@ Legacy folders `../api` and `../ui` are kept as reference. Everything that runs 
 
 ## Where each half went
 
-| Original | Migrated to |
-|---|---|
+| Original                                                                                       | Migrated to                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ui/src/views` (ex `pages`), `components`, `store`, `services`, `hooks`, `interfaces`, `utils` | `src/views`, `src/components`, `src/store`, `src/services`, `src/hooks`, `src/interfaces`, `src/utils` — same code, only router imports adapted |
-| `ui` react-router routes | `src/app/*` thin route wrappers (same paths, same `PrivateRoute` roles) |
-| `ui` Tailwind theme, CSS, fonts | Same `tailwind.config.cjs`, same `globals.css`, fonts vendored in `public/fonts` (no Google CDN at runtime) |
-| `ui` product/category images | `public/products` (downloaded once via `node scripts/fetch-images.cjs`), `public/categories` copied |
-| `api` Express controllers/services | `src/app/api/*` routes + `src/lib/shop` — identical request/response shapes and status codes |
-| `api` Sequelize + Postgres + Redis | SQLite file via `node:sqlite` (`src/lib/db.ts`), same tables |
-| `api` Stripe payment intents | `src/lib/payments.ts` mock provider behind the same interface; API returns `{ clientSecret: "mock_pi_…" }`, checkout UI keeps its markup |
-| `api/scripts/seed.ts` | `node scripts/seed.mjs` + vendored `scripts/products.json` |
+| `ui` react-router routes                                                                       | `src/app/*` thin route wrappers (same paths, same `PrivateRoute` roles)                                                                         |
+| `ui` Tailwind theme, CSS, fonts                                                                | Same `tailwind.config.cjs`, same `globals.css`, fonts vendored in `public/fonts` (no Google CDN at runtime)                                     |
+| `ui` product/category images                                                                   | `public/products` (downloaded once via `node scripts/fetch-images.cjs`), `public/categories` copied                                             |
+| `api` Express controllers/services                                                             | `src/app/api/*` routes + `src/lib/shop` — identical request/response shapes and status codes                                                    |
+| `api` Sequelize + Postgres + Redis                                                             | SQLite file via `node:sqlite` (`src/lib/db.ts`), same tables                                                                                    |
+| `api` Stripe payment intents                                                                   | `src/lib/payments.ts` mock provider behind the same interface; API returns `{ clientSecret: "mock_pi_…" }`, checkout UI keeps its markup        |
+| `api/scripts/seed.ts`                                                                          | `node scripts/seed.mjs` + vendored `scripts/products.json`                                                                                      |
 
 ## Deltas vs the original (all offline-driven)
 
@@ -51,15 +51,15 @@ Single service at `http://localhost:3000`. The container seeds `/app/data/mobile
 
 ## Scripts
 
-| Script | Description |
-|---|---|
-| `npm run dev` | Dev server on :3000 |
-| `npm run build` / `npm run start` | Production build + serve |
-| `npm run seed` | Deterministic reseed of `./data/mobilegear.db` |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run lint` | ESLint (flat config, same rules as the original UI) |
-| `npm run format` / `format:check` | Prettier write / check |
-| `node scripts/fetch-images.cjs` | One-off download of product images into `public/products` |
+| Script                            | Description                                               |
+| --------------------------------- | --------------------------------------------------------- |
+| `npm run dev`                     | Dev server on :3000                                       |
+| `npm run build` / `npm run start` | Production build + serve                                  |
+| `npm run seed`                    | Deterministic reseed of `./data/mobilegear.db`            |
+| `npm run typecheck`               | `tsc --noEmit`                                            |
+| `npm run lint`                    | ESLint (flat config, same rules as the original UI)       |
+| `npm run format` / `format:check` | Prettier write / check                                    |
+| `node scripts/fetch-images.cjs`   | One-off download of product images into `public/products` |
 
 ## Determinism
 

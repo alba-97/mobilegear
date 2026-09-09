@@ -30,18 +30,14 @@ const CheckoutForm: React.FC = () => {
 
     try {
       const provider = paymentProvider();
-      const confirmation = await provider.confirmIntent(
-        clientSecret ?? "mock-intent",
-      );
+      const confirmation = await provider.confirmIntent(clientSecret ?? "mock-intent");
       if (!confirmation.ok) throw new Error("Mock payment was declined.");
       const reference = clientSecret ?? "mock-intent";
       router.push(
         `/checkout/success?payment_intent=${encodeURIComponent(reference)}&redirect_status=succeeded`,
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "An unexpected error occurred.",
-      );
+      setError(err instanceof Error ? err.message : "An unexpected error occurred.");
       setIsProcessing(false);
     }
   };
@@ -52,10 +48,7 @@ const CheckoutForm: React.FC = () => {
         <p className="text-sm text-[#7A7A8C] font-body mb-4">
           Offline demo checkout — no card is charged. Any test number works.
         </p>
-        <label
-          htmlFor="mock-card"
-          className="block text-sm font-medium text-[#9B9BAD] mb-1.5"
-        >
+        <label htmlFor="mock-card" className="block text-sm font-medium text-[#9B9BAD] mb-1.5">
           Card number
         </label>
         <input
@@ -83,10 +76,7 @@ const CheckoutForm: React.FC = () => {
         {isProcessing ? "Processing..." : "Pay now"}
       </button>
       {!shippingAddress && (
-        <p
-          data-test="shipping-address-warning"
-          className="mt-2 text-sm text-[#7A7A8C]"
-        >
+        <p data-test="shipping-address-warning" className="mt-2 text-sm text-[#7A7A8C]">
           Please fill in your shipping address before proceeding with payment.
         </p>
       )}

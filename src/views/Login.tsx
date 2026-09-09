@@ -38,10 +38,7 @@ const Login: React.FC = () => {
         className="w-full max-w-md"
       >
         <div className="mb-10">
-          <Link
-            href="/"
-            className="font-display text-2xl font-bold text-[#FF4500] tracking-tight"
-          >
+          <Link href="/" className="font-display text-2xl font-bold text-[#FF4500] tracking-tight">
             Mobile Gear
           </Link>
           <h1

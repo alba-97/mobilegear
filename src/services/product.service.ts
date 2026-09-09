@@ -1,9 +1,5 @@
 import axios from "axios";
-import {
-  Product,
-  ProductFilters,
-  ProductsResponse,
-} from "../interfaces/product";
+import { Product, ProductFilters, ProductsResponse } from "../interfaces/product";
 
 const API_URL = "/api";
 
@@ -27,17 +23,10 @@ export const productService = {
     return data;
   },
 
-  update: async (
-    id: number,
-    product: Partial<Omit<Product, "id">>,
-  ): Promise<Product> => {
-    const { data } = await axios.put<Product>(
-      `${API_URL}/products/${id}`,
-      product,
-      {
-        withCredentials: true,
-      },
-    );
+  update: async (id: number, product: Partial<Omit<Product, "id">>): Promise<Product> => {
+    const { data } = await axios.put<Product>(`${API_URL}/products/${id}`, product, {
+      withCredentials: true,
+    });
     return data;
   },
 

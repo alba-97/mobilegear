@@ -16,9 +16,7 @@ const statusStyles: Record<string, string> = {
 
 const OrderHistory: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
-  const { orders, isLoading, error } = useSelector(
-    (state: RootState) => state.orders,
-  );
+  const { orders, isLoading, error } = useSelector((state: RootState) => state.orders);
 
   useEffect(() => {
     dispatch(fetchUserOrders());
@@ -62,8 +60,7 @@ const OrderHistory: React.FC = () => {
           <div className="space-y-4">
             {orders.map((order) => {
               const statusKey = order.status.toLowerCase();
-              const statusClass =
-                statusStyles[statusKey] ?? statusStyles.pending;
+              const statusClass = statusStyles[statusKey] ?? statusStyles.pending;
 
               return (
                 <div
@@ -87,8 +84,7 @@ const OrderHistory: React.FC = () => {
                       data-test={`order-status-${order.status.toLowerCase()}`}
                       className={`px-3 py-1 rounded-full text-xs font-body font-medium ${statusClass}`}
                     >
-                      {order.status.charAt(0).toUpperCase() +
-                        order.status.slice(1)}
+                      {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
                     </span>
                   </div>
 
@@ -106,11 +102,8 @@ const OrderHistory: React.FC = () => {
                               className="flex justify-between items-center"
                             >
                               <span className="text-[#9B9BAD] font-body text-sm">
-                                {item.product?.name ||
-                                  `Product #${item.productId}`}{" "}
-                                <span className="text-[#7A7A8C]">
-                                  x {item.quantity}
-                                </span>
+                                {item.product?.name || `Product #${item.productId}`}{" "}
+                                <span className="text-[#7A7A8C]">x {item.quantity}</span>
                               </span>
                               <span className="text-[#F0EEFF] font-body text-sm font-medium">
                                 ${(item.price * item.quantity).toFixed(2)}
@@ -130,8 +123,7 @@ const OrderHistory: React.FC = () => {
                         >
                           <p>{order.shippingAddress?.street}</p>
                           <p>
-                            {order.shippingAddress?.city},{" "}
-                            {order.shippingAddress?.state}{" "}
+                            {order.shippingAddress?.city}, {order.shippingAddress?.state}{" "}
                             {order.shippingAddress?.zipCode}
                           </p>
                           <p>{order.shippingAddress?.country}</p>

@@ -12,9 +12,7 @@ import Spinner from "../components/Spinner";
 const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
   const id = productId;
   const dispatch = useDispatch<AppDispatch>();
-  const { selectedProduct, loading, error } = useSelector(
-    (state: RootState) => state.products,
-  );
+  const { selectedProduct, loading, error } = useSelector((state: RootState) => state.products);
   const [quantity, setQuantity] = useState(1);
 
   useEffect(() => {
@@ -30,19 +28,13 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
   if (loading) return <Spinner />;
   if (error)
     return (
-      <p
-        data-test="product-error"
-        className="text-center text-[#FF4500] font-body mt-12"
-      >
+      <p data-test="product-error" className="text-center text-[#FF4500] font-body mt-12">
         {error}
       </p>
     );
   if (!selectedProduct)
     return (
-      <p
-        data-test="product-not-found"
-        className="text-center text-[#7A7A8C] font-body mt-12"
-      >
+      <p data-test="product-not-found" className="text-center text-[#7A7A8C] font-body mt-12">
         Product not found.
       </p>
     );
@@ -115,10 +107,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
 
             {selectedProduct.stock > 0 && (
               <div className="flex items-center gap-3">
-                <label
-                  htmlFor="quantity"
-                  className="text-[#7A7A8C] font-body text-sm"
-                >
+                <label htmlFor="quantity" className="text-[#7A7A8C] font-body text-sm">
                   Quantity
                 </label>
                 <div className="flex items-center bg-[#13131C] border border-[#252535] rounded-lg overflow-hidden">
@@ -137,17 +126,13 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
                     min="1"
                     max={selectedProduct.stock}
                     value={quantity}
-                    onChange={(e) =>
-                      setQuantity(Math.max(1, parseInt(e.target.value) || 1))
-                    }
+                    onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
                     className="w-12 text-center bg-transparent text-[#F0EEFF] font-body text-sm focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   <button
                     data-test="qty-increment"
                     type="button"
-                    onClick={() =>
-                      setQuantity((q) => Math.min(selectedProduct.stock, q + 1))
-                    }
+                    onClick={() => setQuantity((q) => Math.min(selectedProduct.stock, q + 1))}
                     className="px-3 py-2 text-[#9B9BAD] hover:text-[#F0EEFF] hover:bg-[#1E1E2C] transition-colors font-body text-lg"
                   >
                     +

@@ -1,33 +1,20 @@
 import axios from "axios";
-import {
-  LoginCredentials,
-  RegisterData,
-  AuthResponse,
-  User,
-} from "../interfaces/auth";
+import { LoginCredentials, RegisterData, AuthResponse, User } from "../interfaces/auth";
 
 const API_URL = "/api";
 
 export const authService = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
-    const { data } = await axios.post<AuthResponse>(
-      `${API_URL}/auth/login`,
-      credentials,
-      {
-        withCredentials: true,
-      },
-    );
+    const { data } = await axios.post<AuthResponse>(`${API_URL}/auth/login`, credentials, {
+      withCredentials: true,
+    });
     return data;
   },
 
   register: async (userData: RegisterData): Promise<AuthResponse> => {
-    const { data } = await axios.post<AuthResponse>(
-      `${API_URL}/auth/register`,
-      userData,
-      {
-        withCredentials: true,
-      },
-    );
+    const { data } = await axios.post<AuthResponse>(`${API_URL}/auth/register`, userData, {
+      withCredentials: true,
+    });
     return data;
   },
 

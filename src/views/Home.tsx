@@ -96,27 +96,19 @@ const Home: React.FC = () => {
             variants={rise}
             className="text-[#7A7A8C] font-body text-lg max-w-xl mx-auto mb-10"
           >
-            Smartphones, tablets, and accessories curated for those who demand
-            more.
+            Smartphones, tablets, and accessories curated for those who demand more.
           </motion.p>
 
           <AnimatePresence mode="wait">
             {user ? (
-              <motion.div
-                key="user"
-                variants={rise}
-                className="flex flex-col items-center gap-2"
-              >
+              <motion.div key="user" variants={rise} className="flex flex-col items-center gap-2">
                 <p
                   data-test="welcome-message"
                   className="text-[#F0EEFF] font-display font-bold text-2xl"
                 >
                   Welcome back, {user.firstName}.
                 </p>
-                <p
-                  data-test="ready-message"
-                  className="text-[#7A7A8C] font-body text-sm"
-                >
+                <p data-test="ready-message" className="text-[#7A7A8C] font-body text-sm">
                   {user.role === "admin"
                     ? "You have full store access."
                     : "Ready to find something new?"}
@@ -132,11 +124,7 @@ const Home: React.FC = () => {
                 </motion.div>
               </motion.div>
             ) : (
-              <motion.div
-                key="guest"
-                variants={rise}
-                className="flex justify-center gap-4"
-              >
+              <motion.div key="guest" variants={rise} className="flex justify-center gap-4">
                 <Link
                   href="/register"
                   data-test="get-started-btn"
@@ -216,9 +204,7 @@ const Home: React.FC = () => {
                     >
                       {item.name}
                     </h3>
-                    <p className="text-[#7A7A8C] font-body text-sm mt-1">
-                      Shop the collection →
-                    </p>
+                    <p className="text-[#7A7A8C] font-body text-sm mt-1">Shop the collection →</p>
                   </div>
                 </Link>
               </motion.div>

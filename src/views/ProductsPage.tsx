@@ -32,10 +32,7 @@ const ProductsPage: React.FC = () => {
     pathname,
     search: searchParams.toString() ? `?${searchParams.toString()}` : "",
   };
-  const navigate = (
-    to: { pathname: string; search: string },
-    options?: { replace: boolean },
-  ) => {
+  const navigate = (to: { pathname: string; search: string }, options?: { replace: boolean }) => {
     const url = `${to.pathname}${to.search}`;
     if (options?.replace) router.replace(url);
     else router.push(url);
@@ -52,12 +49,8 @@ const ProductsPage: React.FC = () => {
     return Math.max(1, Math.floor(n));
   };
 
-  const [draftCategory, setDraftCategory] = useState<string>(
-    filters.category || "",
-  );
-  const [draftSearchTerm, setDraftSearchTerm] = useState<string>(
-    filters.searchTerm || "",
-  );
+  const [draftCategory, setDraftCategory] = useState<string>(filters.category || "");
+  const [draftSearchTerm, setDraftSearchTerm] = useState<string>(filters.searchTerm || "");
   const [draftMinPrice, setDraftMinPrice] = useState<string>(
     filters.minPrice !== undefined ? String(filters.minPrice) : "",
   );
@@ -127,9 +120,7 @@ const ProductsPage: React.FC = () => {
     const nextSortBy = sortByParam || undefined;
     const sortOrderParam = params.get("sortOrder") || "";
     const nextSortOrder =
-      sortOrderParam === "asc" || sortOrderParam === "desc"
-        ? sortOrderParam
-        : undefined;
+      sortOrderParam === "asc" || sortOrderParam === "desc" ? sortOrderParam : undefined;
     const nextPage = parsePageParam(params);
 
     if (!params.get("page")) {
@@ -199,9 +190,7 @@ const ProductsPage: React.FC = () => {
     );
 
     const nextSearch = buildSearchFromDraft();
-    const currentSearch = buildSearchFromParams(
-      new URLSearchParams(location.search),
-    );
+    const currentSearch = buildSearchFromParams(new URLSearchParams(location.search));
     if (nextSearch === currentSearch) return;
     navigate(
       {
@@ -221,9 +210,7 @@ const ProductsPage: React.FC = () => {
     else params.delete("category");
     params.set("page", "1");
     const nextSearch = buildSearchFromParams(params);
-    const currentSearch = buildSearchFromParams(
-      new URLSearchParams(location.search),
-    );
+    const currentSearch = buildSearchFromParams(new URLSearchParams(location.search));
     if (nextSearch === currentSearch) return;
     navigate(
       {
@@ -244,9 +231,7 @@ const ProductsPage: React.FC = () => {
     const nextSortBy = newOrder ? field : undefined;
     setDraftSortBy(nextSortBy || "");
     setDraftSortOrder(newOrder || "");
-    dispatch(
-      updateFilters({ sortBy: nextSortBy, sortOrder: newOrder, page: 1 }),
-    );
+    dispatch(updateFilters({ sortBy: nextSortBy, sortOrder: newOrder, page: 1 }));
 
     const params = new URLSearchParams(location.search);
     if (nextSortBy) params.set("sortBy", nextSortBy);
@@ -255,9 +240,7 @@ const ProductsPage: React.FC = () => {
     else params.delete("sortOrder");
     params.set("page", "1");
     const nextSearch = buildSearchFromParams(params);
-    const currentSearch = buildSearchFromParams(
-      new URLSearchParams(location.search),
-    );
+    const currentSearch = buildSearchFromParams(new URLSearchParams(location.search));
     if (nextSearch === currentSearch) return;
     navigate(
       {
@@ -273,9 +256,7 @@ const ProductsPage: React.FC = () => {
     const params = new URLSearchParams(location.search);
     params.set("page", String(page));
     const nextSearch = buildSearchFromParams(params);
-    const currentSearch = buildSearchFromParams(
-      new URLSearchParams(location.search),
-    );
+    const currentSearch = buildSearchFromParams(new URLSearchParams(location.search));
     if (nextSearch === currentSearch) return;
     navigate(
       {
@@ -296,17 +277,14 @@ const ProductsPage: React.FC = () => {
   };
 
   const totalCount = pagination
-    ? ((pagination as unknown as { count?: number }).count ??
-      pagination.total ??
-      0)
+    ? ((pagination as unknown as { count?: number }).count ?? pagination.total ?? 0)
     : 0;
   const derivedTotalPages = pagination
     ? totalCount > 0
       ? Math.ceil(totalCount / 10)
       : pagination.totalPages
     : 1;
-  const isNextDisabled =
-    totalCount > 0 ? (filters.page || 1) * 10 >= totalCount : false;
+  const isNextDisabled = totalCount > 0 ? (filters.page || 1) * 10 >= totalCount : false;
 
   return (
     <div className="min-h-screen bg-[#09090F]">
@@ -362,11 +340,7 @@ const ProductsPage: React.FC = () => {
                 className={inputClass + " appearance-none"}
               >
                 {CATEGORIES.map((cat) => (
-                  <option
-                    key={cat.value}
-                    value={cat.value}
-                    className="bg-[#13131C]"
-                  >
+                  <option key={cat.value} value={cat.value} className="bg-[#13131C]">
                     {cat.label}
                   </option>
                 ))}

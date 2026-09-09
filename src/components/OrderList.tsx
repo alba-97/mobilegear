@@ -40,8 +40,7 @@ const OrderList: React.FC<OrderListProps> = ({
   sortOrder,
 }) => {
   const renderSortIcon = (field: string) => {
-    if (sortBy !== field)
-      return <FaSort className="inline ml-1 text-[#3A3A4A]" />;
+    if (sortBy !== field) return <FaSort className="inline ml-1 text-[#3A3A4A]" />;
     return sortOrder === "asc" ? (
       <FaSortUp className="inline ml-1 text-[#FF4500]" />
     ) : (
@@ -57,9 +56,7 @@ const OrderList: React.FC<OrderListProps> = ({
             {columns.map((col) => (
               <th
                 key={col.field}
-                data-test={
-                  col.field === "total" ? "sort-total" : `th-${col.field}`
-                }
+                data-test={col.field === "total" ? "sort-total" : `th-${col.field}`}
                 onClick={() => onSort(col.field)}
                 className="py-3 px-4 text-left font-body text-xs text-[#7A7A8C] uppercase tracking-wider cursor-pointer hover:text-[#F0EEFF] transition-colors select-none"
               >
@@ -105,9 +102,7 @@ const OrderList: React.FC<OrderListProps> = ({
                 <select
                   data-test="order-select"
                   value={order.status}
-                  onChange={(e) =>
-                    onStatusChange(order.id, e.target.value as Order["status"])
-                  }
+                  onChange={(e) => onStatusChange(order.id, e.target.value as Order["status"])}
                   className="bg-[#1E1E2C] border border-[#252535] text-[#9B9BAD] rounded-lg px-2 py-1.5 font-body text-xs focus:outline-none focus:border-[#FF4500] transition-colors"
                 >
                   <option value="pending">Pending</option>

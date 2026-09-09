@@ -71,9 +71,7 @@ const ProductList: React.FC<ProductListProps> = ({
               data-test={`product-row-${product.id}`}
               className="hover:bg-[#1E1E2C] transition-colors"
             >
-              <td className="py-3 px-4 font-body text-sm text-[#7A7A8C]">
-                {product.id}
-              </td>
+              <td className="py-3 px-4 font-body text-sm text-[#7A7A8C]">{product.id}</td>
               <td
                 data-test="product-name"
                 className="py-3 px-4 font-body text-sm text-[#F0EEFF] max-w-[12rem] truncate"
@@ -89,9 +87,7 @@ const ProductList: React.FC<ProductListProps> = ({
               >
                 ${product.price.toFixed(2)}
               </td>
-              <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">
-                {product.stock}
-              </td>
+              <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">{product.stock}</td>
               <td className="py-3 px-4">
                 <button
                   data-test="delete-product"

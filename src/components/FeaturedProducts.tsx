@@ -27,9 +27,7 @@ const FeaturedProducts = () => {
     },
   };
 
-  const { products, loading, error } = useSelector(
-    (state: RootState) => state.products,
-  );
+  const { products, loading, error } = useSelector((state: RootState) => state.products);
 
   if (loading) return <Spinner />;
   if (error) return <p data-test="featured-error">{error}</p>;

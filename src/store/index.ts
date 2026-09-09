@@ -6,9 +6,7 @@ import orderReducer from "./slices/orderSlice";
 import checkoutReducer from "./slices/checkoutSlice";
 
 const persistedCheckoutState =
-  typeof window !== "undefined"
-    ? window.localStorage.getItem("checkoutState")
-    : null;
+  typeof window !== "undefined" ? window.localStorage.getItem("checkoutState") : null;
 
 export const store = configureStore({
   reducer: {

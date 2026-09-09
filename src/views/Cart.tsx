@@ -5,19 +5,13 @@ import { useSelector, useDispatch } from "react-redux";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RootState, AppDispatch } from "../store";
-import {
-  removeFromCart,
-  updateQuantity,
-  clearCart,
-} from "../store/slices/cartSlice";
+import { removeFromCart, updateQuantity, clearCart } from "../store/slices/cartSlice";
 
 const Cart: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
   const navigate = (to: string) => router.push(to);
-  const { items, totalItems, totalPrice } = useSelector(
-    (state: RootState) => state.cart,
-  );
+  const { items, totalItems, totalPrice } = useSelector((state: RootState) => state.cart);
   const { user } = useSelector((state: RootState) => state.auth);
 
   const handleRemoveItem = (productId: number) => {
@@ -37,10 +31,7 @@ const Cart: React.FC = () => {
 
   return (
     <div className="container mx-auto px-4 py-8">
-      <h1
-        data-test="cart-heading"
-        className="text-3xl font-bold mb-8 text-[#F0EEFF]"
-      >
+      <h1 data-test="cart-heading" className="text-3xl font-bold mb-8 text-[#F0EEFF]">
         Your Cart
       </h1>
 
@@ -73,10 +64,7 @@ const Cart: React.FC = () => {
                 />
 
                 <div className="flex-grow">
-                  <h3
-                    data-test="product-name"
-                    className="text-lg font-semibold"
-                  >
+                  <h3 data-test="product-name" className="text-lg font-semibold">
                     {item.name}
                   </h3>
                   <p data-test="product-price" className="text-[#7A7A8C]">
@@ -87,9 +75,7 @@ const Cart: React.FC = () => {
                 <div className="flex items-center space-x-4">
                   <button
                     data-test={`quantity-decrement`}
-                    onClick={() =>
-                      handleUpdateQuantity(item.id, item.quantity - 1)
-                    }
+                    onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}
                     className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors"
                   >
                     -
@@ -97,9 +83,7 @@ const Cart: React.FC = () => {
                   <span data-test="cart-item-qty">{item.quantity}</span>
                   <button
                     data-test={`quantity-increment`}
-                    onClick={() =>
-                      handleUpdateQuantity(item.id, item.quantity + 1)
-                    }
+                    onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
                     className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors"
                   >
                     +
@@ -117,10 +101,7 @@ const Cart: React.FC = () => {
           </div>
 
           <div className="bg-[#13131C] border border-[#252535] rounded-lg p-6">
-            <h2
-              data-test="cart-summary-title"
-              className="text-2xl font-bold mb-4"
-            >
+            <h2 data-test="cart-summary-title" className="text-2xl font-bold mb-4">
               Cart Summary
             </h2>
 

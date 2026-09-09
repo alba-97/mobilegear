@@ -22,9 +22,7 @@ const cartSlice = createSlice({
   initialState,
   reducers: {
     addToCart: (state, action: PayloadAction<Product>) => {
-      const existingItem = state.items.find(
-        (item) => item.id === action.payload.id,
-      );
+      const existingItem = state.items.find((item) => item.id === action.payload.id);
 
       if (existingItem) {
         existingItem.quantity += 1;
@@ -36,9 +34,7 @@ const cartSlice = createSlice({
       state.totalPrice += action.payload.price;
     },
     removeFromCart: (state, action: PayloadAction<number>) => {
-      const itemIndex = state.items.findIndex(
-        (item) => item.id === action.payload,
-      );
+      const itemIndex = state.items.findIndex((item) => item.id === action.payload);
 
       if (itemIndex !== -1) {
         const item = state.items[itemIndex];
@@ -47,10 +43,7 @@ const cartSlice = createSlice({
         state.items.splice(itemIndex, 1);
       }
     },
-    updateQuantity: (
-      state,
-      action: PayloadAction<{ id: number; quantity: number }>,
-    ) => {
+    updateQuantity: (state, action: PayloadAction<{ id: number; quantity: number }>) => {
       const { id, quantity } = action.payload;
       const item = state.items.find((item) => item.id === id);
 
@@ -65,7 +58,6 @@ const cartSlice = createSlice({
   },
 });
 
-export const { addToCart, removeFromCart, updateQuantity, clearCart } =
-  cartSlice.actions;
+export const { addToCart, removeFromCart, updateQuantity, clearCart } = cartSlice.actions;
 
 export default cartSlice.reducer;

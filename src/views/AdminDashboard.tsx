@@ -3,11 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState, AppDispatch } from "../store";
-import {
-  fetchAllOrders,
-  updateOrderStatus,
-  Order,
-} from "../store/slices/orderSlice";
+import { fetchAllOrders, updateOrderStatus, Order } from "../store/slices/orderSlice";
 import {
   fetchProducts,
   createProduct,
@@ -54,9 +50,7 @@ const AdminDashboard: React.FC = () => {
     isLoading: ordersLoading,
     error,
   } = useSelector((state: RootState) => state.orders);
-  const { products, loading: productsLoading } = useSelector(
-    (state: RootState) => state.products,
-  );
+  const { products, loading: productsLoading } = useSelector((state: RootState) => state.products);
   const [selectedStatus, setSelectedStatus] = useState("all");
   const [newProduct, setNewProduct] = useState<Product>(emptyProduct);
   const [editingProduct, setEditingProduct] = useState<number | null>(null);
@@ -66,14 +60,9 @@ const AdminDashboard: React.FC = () => {
     dispatch(fetchProducts());
   }, [dispatch]);
 
-  const handleStatusChange = async (
-    orderId: number,
-    newStatus: Order["status"],
-  ) => {
+  const handleStatusChange = async (orderId: number, newStatus: Order["status"]) => {
     try {
-      await dispatch(
-        updateOrderStatus({ orderId, status: newStatus }),
-      ).unwrap();
+      await dispatch(updateOrderStatus({ orderId, status: newStatus })).unwrap();
     } catch {
       console.error("Failed to update order status");
     }
@@ -105,14 +94,11 @@ const AdminDashboard: React.FC = () => {
   };
 
   const handleDeleteProduct = (productId: number) => {
-    if (window.confirm("Delete this product?"))
-      dispatch(deleteProduct(productId));
+    if (window.confirm("Delete this product?")) dispatch(deleteProduct(productId));
   };
 
   const filteredOrders =
-    selectedStatus === "all"
-      ? orders
-      : orders.filter((o) => o.status === selectedStatus);
+    selectedStatus === "all" ? orders : orders.filter((o) => o.status === selectedStatus);
 
   if (ordersLoading)
     return (
@@ -156,10 +142,7 @@ const AdminDashboard: React.FC = () => {
 
           <div className="space-y-4">
             {filteredOrders.map((order) => (
-              <div
-                key={order.id}
-                className="bg-[#13131C] border border-[#252535] rounded-2xl p-6"
-              >
+              <div key={order.id} className="bg-[#13131C] border border-[#252535] rounded-2xl p-6">
                 <div className="flex justify-between items-start mb-4">
                   <div>
                     <p
@@ -175,10 +158,7 @@ const AdminDashboard: React.FC = () => {
                   <select
                     value={order.status}
                     onChange={(e) =>
-                      handleStatusChange(
-                        order.id,
-                        e.target.value as Order["status"],
-                      )
+                      handleStatusChange(order.id, e.target.value as Order["status"])
                     }
                     className={`text-xs font-body font-semibold border rounded-full px-3 py-1 focus:outline-none cursor-pointer ${statusStyle[order.status] || statusStyle.pending}`}
                   >
@@ -202,8 +182,7 @@ const AdminDashboard: React.FC = () => {
                       {order.items?.map((item, i) => (
                         <div key={i} className="flex justify-between text-sm">
                           <span className="text-[#9B9BAD] font-body">
-                            {item.product?.name || `Product #${item.productId}`}{" "}
-                            × {item.quantity}
+                            {item.product?.name || `Product #${item.productId}`} × {item.quantity}
                           </span>
                           <span className="text-[#F0EEFF] font-body">
                             ${(item.price * item.quantity).toFixed(2)}
@@ -219,8 +198,7 @@ const AdminDashboard: React.FC = () => {
                     <div className="text-[#9B9BAD] font-body text-sm space-y-0.5">
                       <p>{order.shippingAddress?.street}</p>
                       <p>
-                        {order.shippingAddress?.city},{" "}
-                        {order.shippingAddress?.state}{" "}
+                        {order.shippingAddress?.city}, {order.shippingAddress?.state}{" "}
                         {order.shippingAddress?.zipCode}
                       </p>
                       <p>{order.shippingAddress?.country}</p>
@@ -229,9 +207,7 @@ const AdminDashboard: React.FC = () => {
                 </div>
 
                 <div className="border-t border-[#252535] mt-4 pt-4 flex justify-between items-center">
-                  <span className="text-[#7A7A8C] font-body text-sm">
-                    Total
-                  </span>
+                  <span className="text-[#7A7A8C] font-body text-sm">Total</span>
                   <span
                     data-test="order-total"
                     className="font-display font-bold text-[#FF4500] text-lg"
@@ -253,9 +229,7 @@ const AdminDashboard: React.FC = () => {
           </h2>
 
           <form
-            onSubmit={
-              editingProduct ? handleUpdateProduct : handleCreateProduct
-            }
+            onSubmit={editingProduct ? handleUpdateProduct : handleCreateProduct}
             className="bg-[#13131C] border border-[#252535] rounded-2xl p-6 mb-8"
           >
             <h3
@@ -271,18 +245,14 @@ const AdminDashboard: React.FC = () => {
                 type="text"
                 placeholder="Product name"
                 value={newProduct.name}
-                onChange={(e) =>
-                  setNewProduct({ ...newProduct, name: e.target.value })
-                }
+                onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
                 required
                 className={inputClass}
               />
               <select
                 data-test="product-category"
                 value={newProduct.category}
-                onChange={(e) =>
-                  setNewProduct({ ...newProduct, category: e.target.value })
-                }
+                onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
                 required
                 className={inputClass + " appearance-none"}
               >
@@ -337,9 +307,7 @@ const AdminDashboard: React.FC = () => {
               data-test="product-description"
               placeholder="Product description"
               value={newProduct.description}
-              onChange={(e) =>
-                setNewProduct({ ...newProduct, description: e.target.value })
-              }
+              onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
               required
               rows={3}
               className={inputClass + " resize-none mb-4"}
@@ -350,18 +318,14 @@ const AdminDashboard: React.FC = () => {
               type="text"
               placeholder="Image URL"
               value={newProduct.img}
-              onChange={(e) =>
-                setNewProduct({ ...newProduct, img: e.target.value })
-              }
+              onChange={(e) => setNewProduct({ ...newProduct, img: e.target.value })}
               required
               className={inputClass + " mb-4"}
             />
 
             <div className="flex gap-3">
               <button
-                data-test={
-                  editingProduct ? "update-product-btn" : "add-product-btn"
-                }
+                data-test={editingProduct ? "update-product-btn" : "add-product-btn"}
                 type="submit"
                 className="flex-1 bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase py-3 rounded-lg transition-colors"
               >
@@ -384,9 +348,7 @@ const AdminDashboard: React.FC = () => {
           </form>
 
           {productsLoading ? (
-            <p className="text-[#7A7A8C] font-body text-sm">
-              Loading products...
-            </p>
+            <p className="text-[#7A7A8C] font-body text-sm">Loading products...</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {products?.map((product: Product) => (
@@ -394,11 +356,7 @@ const AdminDashboard: React.FC = () => {
                   key={product.id}
                   className="bg-[#13131C] border border-[#252535] rounded-2xl overflow-hidden"
                 >
-                  <img
-                    src={product.img}
-                    alt={product.name}
-                    className="w-full h-40 object-cover"
-                  />
+                  <img src={product.img} alt={product.name} className="w-full h-40 object-cover" />
                   <div className="p-4">
                     <p className="font-body font-medium text-[#F0EEFF] text-sm line-clamp-1">
                       {product.name}

@@ -14,19 +14,14 @@ const Navbar = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
   const navigate = (to: string) => router.push(to);
-  const { user, isAuthenticated } = useSelector(
-    (state: RootState) => state.auth,
-  );
+  const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
   const { items } = useSelector((state: RootState) => state.cart);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsDropdownOpen(false);
       }
     };

@@ -44,9 +44,7 @@ const ProductsPage: React.FC = () => {
   });
 
   const handleInputChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >,
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
   ) => {
     const { name, value } = e.target;
     setNewProduct((prev) => ({
@@ -57,9 +55,7 @@ const ProductsPage: React.FC = () => {
 
   const handleFilterChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const { name, value } = e.target;
-    dispatch(
-      updateFilters({ [name]: value === "" ? undefined : value, page: 1 }),
-    );
+    dispatch(updateFilters({ [name]: value === "" ? undefined : value, page: 1 }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -114,10 +110,7 @@ const ProductsPage: React.FC = () => {
   if (error)
     return (
       <AdminLayout>
-        <p
-          data-test="admin-products-error"
-          className="text-center text-[#FF4500] font-body mt-8"
-        >
+        <p data-test="admin-products-error" className="text-center text-[#FF4500] font-body mt-8">
           {error}
         </p>
       </AdminLayout>

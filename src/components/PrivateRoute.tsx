@@ -10,14 +10,9 @@ interface PrivateRouteProps {
   children: ReactNode;
 }
 
-const PrivateRoute: React.FC<PrivateRouteProps> = ({
-  allowedRoles,
-  children,
-}) => {
+const PrivateRoute: React.FC<PrivateRouteProps> = ({ allowedRoles, children }) => {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading } = useSelector(
-    (state: RootState) => state.auth,
-  );
+  const { user, isAuthenticated, isLoading } = useSelector((state: RootState) => state.auth);
 
   useEffect(() => {
     if (isLoading) return;

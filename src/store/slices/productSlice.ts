@@ -1,9 +1,5 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import {
-  Product,
-  ProductFilters,
-  PaginationData,
-} from "../../interfaces/product";
+import { Product, ProductFilters, PaginationData } from "../../interfaces/product";
 import { productService } from "../../services/product.service";
 
 interface ProductState {
@@ -32,13 +28,10 @@ const initialState: ProductState = {
   },
 };
 
-export const fetchProducts = createAsyncThunk(
-  "products/fetchProducts",
-  async (_, { getState }) => {
-    const state = getState() as { products: ProductState };
-    return productService.getAll(state.products.filters);
-  },
-);
+export const fetchProducts = createAsyncThunk("products/fetchProducts", async (_, { getState }) => {
+  const state = getState() as { products: ProductState };
+  return productService.getAll(state.products.filters);
+});
 
 export const fetchProductById = createAsyncThunk<Product, number>(
   "products/fetchProductById",
@@ -52,18 +45,12 @@ export const createProduct = createAsyncThunk(
 
 export const updateProduct = createAsyncThunk(
   "products/updateProduct",
-  async ({
-    id,
-    product,
-  }: {
-    id: number;
-    product: Partial<Omit<Product, "id">>;
-  }) => productService.update(id, product),
+  async ({ id, product }: { id: number; product: Partial<Omit<Product, "id">> }) =>
+    productService.update(id, product),
 );
 
-export const deleteProduct = createAsyncThunk(
-  "products/deleteProduct",
-  async (id: number) => productService.delete(id),
+export const deleteProduct = createAsyncThunk("products/deleteProduct", async (id: number) =>
+  productService.delete(id),
 );
 
 const productSlice = createSlice({
@@ -125,12 +112,9 @@ const productSlice = createSlice({
       })
       .addCase(updateProduct.fulfilled, (state, action) => {
         state.loading = false;
-        const index = state.products.findIndex(
-          (p) => p.id === action.payload.id,
-        );
+        const index = state.products.findIndex((p) => p.id === action.payload.id);
         if (index !== -1) state.products[index] = action.payload;
-        if (state.selectedProduct?.id === action.payload.id)
-          state.selectedProduct = action.payload;
+        if (state.selectedProduct?.id === action.payload.id) state.selectedProduct = action.payload;
       })
       .addCase(updateProduct.rejected, (state, action) => {
         state.loading = false;
@@ -144,8 +128,7 @@ const productSlice = createSlice({
       .addCase(deleteProduct.fulfilled, (state, action) => {
         state.loading = false;
         state.products = state.products.filter((p) => p.id !== action.payload);
-        if (state.selectedProduct?.id === action.payload)
-          state.selectedProduct = null;
+        if (state.selectedProduct?.id === action.payload) state.selectedProduct = null;
       })
       .addCase(deleteProduct.rejected, (state, action) => {
         state.loading = false;

@@ -5,10 +5,7 @@ import { useFormik } from "formik";
 import { useDispatch, useSelector } from "react-redux";
 import { useRouter } from "next/navigation";
 import { RootState, AppDispatch } from "../store";
-import {
-  createPaymentIntent,
-  setShippingAddress,
-} from "../store/slices/checkoutSlice";
+import { createPaymentIntent, setShippingAddress } from "../store/slices/checkoutSlice";
 import CheckoutForm from "../components/CheckoutForm";
 import { shippingAddressSchema } from "../utils/schemas/checkoutSchemas";
 
@@ -72,10 +69,7 @@ const Checkout: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#09090F] py-10 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
-        <h1
-          data-test="checkout-heading"
-          className="text-3xl font-display font-bold text-[#F0EEFF]"
-        >
+        <h1 data-test="checkout-heading" className="text-3xl font-display font-bold text-[#F0EEFF]">
           Checkout
         </h1>
 
@@ -206,9 +200,7 @@ const Checkout: React.FC = () => {
 
         {clientSecret && (
           <div className="bg-[#13131C] rounded-2xl border border-[#252535] p-8">
-            <h2 className="text-lg font-display font-bold text-[#F0EEFF] mb-6">
-              Payment
-            </h2>
+            <h2 className="text-lg font-display font-bold text-[#F0EEFF] mb-6">Payment</h2>
             <CheckoutForm />
           </div>
         )}
@@ -222,17 +214,11 @@ const Checkout: React.FC = () => {
           </h2>
           <div className="divide-y divide-[#252535]">
             {items.map((item) => (
-              <div
-                key={item.id}
-                className="flex justify-between py-3 text-sm text-[#9B9BAD]"
-              >
+              <div key={item.id} className="flex justify-between py-3 text-sm text-[#9B9BAD]">
                 <span data-test="product-name">
-                  {item.name}{" "}
-                  <span className="text-[#7A7A8C]">× {item.quantity}</span>
+                  {item.name} <span className="text-[#7A7A8C]">× {item.quantity}</span>
                 </span>
-                <span className="font-medium">
-                  ${(item.price * item.quantity).toFixed(2)}
-                </span>
+                <span className="font-medium">${(item.price * item.quantity).toFixed(2)}</span>
               </div>
             ))}
           </div>

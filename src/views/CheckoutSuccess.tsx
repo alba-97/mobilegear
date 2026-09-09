@@ -82,10 +82,7 @@ const CheckoutSuccess: React.FC = () => {
               />
             </svg>
           </div>
-          <h2
-            data-test="payment-error"
-            className="text-2xl font-bold text-[#F0EEFF] mb-4"
-          >
+          <h2 data-test="payment-error" className="text-2xl font-bold text-[#F0EEFF] mb-4">
             Payment Error
           </h2>
           <p data-test="error-message" className="text-[#9B9BAD] mb-8">
@@ -113,23 +110,15 @@ const CheckoutSuccess: React.FC = () => {
             stroke="currentColor"
             viewBox="0 0 24 24"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M5 13l4 4L19 7"
-            />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
           </svg>
         </div>
-        <h2
-          data-test="payment-success"
-          className="text-2xl font-bold text-[#F0EEFF] mb-4"
-        >
+        <h2 data-test="payment-success" className="text-2xl font-bold text-[#F0EEFF] mb-4">
           Payment Successful!
         </h2>
         <p className="text-[#9B9BAD] mb-8">
-          Thank you for your purchase. We're processing your order and will send
-          you a confirmation email shortly.
+          Thank you for your purchase. We're processing your order and will send you a confirmation
+          email shortly.
         </p>
         <div className="text-sm text-[#7A7A8C]">
           You will be redirected to your orders in a few seconds...
