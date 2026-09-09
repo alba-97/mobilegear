@@ -1,29 +1,39 @@
 import { NextRequest, NextResponse } from "next/server";
-import { registerSchema } from "@/lib/validation";
-import { createUser, findUserByEmail } from "@/lib/users-orders";
-import { hashPassword } from "@/lib/passwords";
+import bcrypt from "bcryptjs";
+import { createUser, findUserByEmail } from "@/lib/users";
 import { signSession, sessionCookieName } from "@/lib/session";
 
 export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => null);
-  const parsed = registerSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
+  const body = (await request.json().catch(() => null)) as {
+    email?: string;
+    password?: string;
+    firstName?: string;
+    lastName?: string;
+  } | null;
+  if (!body?.email || !body?.password || !body?.firstName || !body?.lastName) {
+    return NextResponse.json({ message: "Missing required fields" }, { status: 400 });
   }
-  const existing = findUserByEmail(parsed.data.email);
+  const existing = findUserByEmail(body.email);
   if (existing) {
-    return NextResponse.json({ error: "Email already registered" }, { status: 409 });
+    return NextResponse.json(
+      { message: "An account with this email already exists." },
+      { status: 400 },
+    );
   }
-  const passwordHash = await hashPassword(parsed.data.password);
-  const user = createUser({
-    email: parsed.data.email,
-    passwordHash,
-    firstName: parsed.data.firstName,
-    lastName: parsed.data.lastName,
-    role: "user"
+  const hashed = await bcrypt.hash(body.password, 10);
+  const created = createUser({
+    email: body.email,
+    password: hashed,
+    firstName: body.firstName,
+    lastName: body.lastName,
   });
-  const token = await signSession({ sub: user.id, email: user.email, role: user.role, firstName: user.firstName });
-  const response = NextResponse.json({ user }, { status: 201 });
-  response.cookies.set(sessionCookieName, token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 604800 });
+  const token = await signSession({ id: created.id, email: created.email, role: created.role });
+  const response = NextResponse.json({ user: created }, { status: 201 });
+  response.cookies.set(sessionCookieName, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 7200,
+  });
   return response;
 }

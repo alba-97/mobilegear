@@ -1,4 +1,10 @@
-import type { AddressInput } from "./validation";
+export interface PaymentAddress {
+  street: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  country: string;
+}
 
 export interface PaymentIntent {
   reference: string;
@@ -8,7 +14,7 @@ export interface PaymentIntent {
 
 export interface PaymentProvider {
   name: string;
-  createIntent(amount: number, address: AddressInput): Promise<PaymentIntent>;
+  createIntent(amount: number, address: PaymentAddress): Promise<PaymentIntent>;
   confirmIntent(reference: string): Promise<{ ok: boolean }>;
 }
 
@@ -17,7 +23,7 @@ class MockPaymentProvider implements PaymentProvider {
 
   async createIntent(amount: number): Promise<PaymentIntent> {
     const stamp = Date.now().toString(36).toUpperCase();
-    return { reference: `MG-MOCK-${stamp}`, amount, provider: this.name };
+    return { reference: `mock_pi_${stamp}_secret_mock`, amount, provider: this.name };
   }
 
   async confirmIntent(): Promise<{ ok: boolean }> {

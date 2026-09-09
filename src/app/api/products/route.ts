@@ -1,22 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listProducts, createProduct } from "@/lib/products";
-import { productSchema } from "@/lib/validation";
-import { currentUser } from "@/lib/auth";
+import { listProducts, parseProductQuery, createProduct } from "@/lib/products";
+import { currentSession } from "@/lib/auth";
 
-export async function GET() {
-  return NextResponse.json({ products: listProducts() });
+export async function GET(request: NextRequest) {
+  const query = parseProductQuery(request.nextUrl.searchParams);
+  return NextResponse.json(listProducts(query));
 }
 
 export async function POST(request: NextRequest) {
-  const user = await currentUser();
-  if (!user || user.role !== "admin") {
-    return NextResponse.json({ error: "Admin only" }, { status: 403 });
+  const session = await currentSession();
+  if (!session) return NextResponse.json({ message: "No token provided" }, { status: 401 });
+  if (session.role !== "admin") {
+    return NextResponse.json({ message: "Access denied. Admin rights required." }, { status: 403 });
   }
-  const body = await request.json().catch(() => null);
-  const parsed = productSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid product" }, { status: 400 });
+  const body = (await request.json().catch(() => null)) as {
+    name?: string;
+    description?: string;
+    price?: number;
+    category?: string;
+    stock?: number;
+    img?: string;
+  } | null;
+  if (
+    !body?.name ||
+    !body?.description ||
+    body?.price === undefined ||
+    !body?.category ||
+    body?.stock === undefined ||
+    !body?.img
+  ) {
+    return NextResponse.json({ message: "Missing required fields" }, { status: 400 });
   }
-  const created = createProduct(parsed.data);
-  return NextResponse.json({ product: created }, { status: 201 });
+  const created = createProduct({
+    name: body.name,
+    description: body.description,
+    price: Number(body.price),
+    category: body.category,
+    stock: Number(body.stock),
+    img: body.img,
+  });
+  return NextResponse.json(created, { status: 201 });
 }

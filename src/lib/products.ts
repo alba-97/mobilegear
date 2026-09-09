@@ -1,87 +1,200 @@
-import type { DatabaseSync } from "node:sqlite";
 import { getDb } from "./db";
-import type { Product } from "./types";
+
+export interface ProductJson {
+  id: number;
+  name: string;
+  description: string;
+  price: number;
+  category: string;
+  stock: number;
+  img: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 interface ProductRow {
   id: number;
   name: string;
-  brand: string;
   description: string;
   price: number;
-  category: Product["category"];
+  category: string;
   stock: number;
   img: string;
-  rating: number;
-  reviews: number;
   created_at: string;
+  updated_at: string;
 }
 
-function toProduct(row: ProductRow): Product {
+const VALID_SORT_FIELDS = ["id", "name", "price", "category", "stock", "createdAt"] as const;
+
+function toJson(row: ProductRow): ProductJson {
   return {
     id: row.id,
     name: row.name,
-    brand: row.brand,
     description: row.description,
     price: row.price,
     category: row.category,
     stock: row.stock,
     img: row.img,
-    rating: row.rating,
-    reviews: row.reviews,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
-function asRows(db: DatabaseSync, sql: string, ...params: Array<string | number>): ProductRow[] {
-  return db.prepare(sql).all(...params) as unknown as ProductRow[];
+export interface ProductQuery {
+  category?: string;
+  searchTerm?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  outOfStock?: string;
+  sortBy?: string;
+  sortOrder?: string;
+  page?: number;
+  limit?: number;
 }
 
-export function listProducts(): Product[] {
-  return asRows(getDb(), "SELECT * FROM products ORDER BY id ASC").map(toProduct);
+export function parseProductQuery(params: URLSearchParams): ProductQuery {
+  const num = (key: string): number | undefined => {
+    const raw = params.get(key);
+    if (!raw) return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const page = num("page");
+  const limit = num("limit");
+  return {
+    category: params.get("category") ?? undefined,
+    searchTerm: params.get("searchTerm") ?? undefined,
+    minPrice: num("minPrice"),
+    maxPrice: num("maxPrice"),
+    outOfStock: params.get("outOfStock") ?? undefined,
+    sortBy: params.get("sortBy") ?? undefined,
+    sortOrder: params.get("sortOrder") ?? undefined,
+    page: page === undefined ? 1 : page,
+    limit: limit === undefined ? 10 : limit,
+  };
 }
 
-export function getProduct(id: number): Product | null {
-  const row = getDb().prepare("SELECT * FROM products WHERE id = ?").get(id) as unknown as ProductRow | undefined;
-  return row ? toProduct(row) : null;
+const SORT_COLUMN: Record<string, string> = {
+  id: "id",
+  name: "name",
+  price: "price",
+  category: "category",
+  stock: "stock",
+  createdAt: "created_at",
+};
+
+export function listProducts(query: ProductQuery): {
+  products: ProductJson[];
+  pagination: { count: number; limit: number; page: number };
+} {
+  const db = getDb();
+  const conditions: string[] = [];
+  const args: Array<string | number> = [];
+
+  if (query.category) {
+    conditions.push("category = ?");
+    args.push(query.category);
+  }
+  if (query.searchTerm) {
+    conditions.push("name LIKE ?");
+    args.push(`%${query.searchTerm}%`);
+  }
+  if (query.minPrice !== undefined) {
+    conditions.push("price >= ?");
+    args.push(query.minPrice);
+  }
+  if (query.maxPrice !== undefined) {
+    conditions.push("price <= ?");
+    args.push(query.maxPrice);
+  }
+  if (query.outOfStock === "yes") conditions.push("stock = 0");
+  if (query.outOfStock === "no") conditions.push("stock > 0");
+
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+  let order = "created_at DESC";
+  if (
+    query.sortBy &&
+    (VALID_SORT_FIELDS as readonly string[]).includes(query.sortBy) &&
+    (query.sortOrder === "asc" || query.sortOrder === "desc")
+  ) {
+    order = `${SORT_COLUMN[query.sortBy]} ${query.sortOrder.toUpperCase()}`;
+  }
+
+  const pageNum = Math.max(1, query.page ?? 1);
+  const limitNum = Math.max(1, Math.min(50, query.limit ?? 10));
+  const offset = (pageNum - 1) * limitNum;
+
+  const countRow = db
+    .prepare(`SELECT COUNT(*) AS count FROM products ${where}`)
+    .get(...args) as unknown as { count: number };
+  const rows = db
+    .prepare(`SELECT * FROM products ${where} ORDER BY ${order} LIMIT ? OFFSET ?`)
+    .all(...args, limitNum, offset) as unknown as ProductRow[];
+
+  return {
+    products: rows.map(toJson),
+    pagination: { count: countRow.count, limit: limitNum, page: pageNum },
+  };
+}
+
+export function getProduct(id: number): ProductJson | null {
+  const row = getDb().prepare("SELECT * FROM products WHERE id = ?").get(id) as unknown as
+    ProductRow | undefined;
+  return row ? toJson(row) : null;
 }
 
 export interface ProductInput {
   name: string;
-  brand: string;
   description: string;
   price: number;
-  category: Product["category"];
+  category: string;
   stock: number;
   img: string;
 }
 
-export function createProduct(input: ProductInput): Product {
+export function createProduct(input: ProductInput): ProductJson {
   const db = getDb();
-  const now = new Date("2026-01-15T12:00:00.000Z").toISOString();
+  const now = new Date().toISOString();
   const result = db
     .prepare(
-      "INSERT INTO products (name, brand, description, price, category, stock, img, rating, reviews, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 4.2, 0, ?)"
+      "INSERT INTO products (name, description, price, category, stock, img, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .run(input.name, input.brand, input.description, input.price, input.category, input.stock, input.img, now);
+    .run(
+      input.name,
+      input.description,
+      input.price,
+      input.category,
+      input.stock,
+      input.img,
+      now,
+      now,
+    );
   const created = getProduct(Number(result.lastInsertRowid));
   if (!created) throw new Error("Failed to create product");
   return created;
 }
 
-export function updateProduct(id: number, input: ProductInput): Product | null {
-  getDb()
-    .prepare(
-      "UPDATE products SET name = ?, brand = ?, description = ?, price = ?, category = ?, stock = ?, img = ? WHERE id = ?"
-    )
-    .run(input.name, input.brand, input.description, input.price, input.category, input.stock, input.img, id);
+export function updateProduct(id: number, input: Partial<ProductInput>): ProductJson | null {
+  const db = getDb();
+  const existing = getProduct(id);
+  if (!existing) return null;
+  const next = { ...existing, ...input };
+  const now = new Date().toISOString();
+  db.prepare(
+    "UPDATE products SET name = ?, description = ?, price = ?, category = ?, stock = ?, img = ?, updated_at = ? WHERE id = ?",
+  ).run(next.name, next.description, next.price, next.category, next.stock, next.img, now, id);
   return getProduct(id);
 }
 
-export function deleteProduct(id: number): boolean {
-  const result = getDb().prepare("DELETE FROM products WHERE id = ?").run(id);
-  return Number(result.changes) > 0;
-}
-
-export function relatedProducts(product: Product, limit = 4): Product[] {
-  return asRows(getDb(), "SELECT * FROM products WHERE category = ? AND id != ? ORDER BY rating DESC LIMIT ?", product.category, product.id, limit).map(toProduct);
+export function deleteProduct(id: number): "deleted" | "missing" | "conflict" {
+  const db = getDb();
+  const existing = getProduct(id);
+  if (!existing) return "missing";
+  const used = db
+    .prepare("SELECT COUNT(*) AS count FROM cart_items WHERE product_id = ?")
+    .get(id) as unknown as { count: number };
+  if (used.count > 0) return "conflict";
+  db.prepare("DELETE FROM products WHERE id = ?").run(id);
+  return "deleted";
 }

@@ -1,26 +1,24 @@
 import { SignJWT, jwtVerify } from "jose";
-import type { Role } from "./types";
 
-const COOKIE = "mg_session";
+const COOKIE = "token";
 
 function secretKey(): Uint8Array {
-  const secret = process.env.SESSION_SECRET ?? "mobilegear-local-dev-secret-not-a-real-key";
+  const secret = process.env.JWT_SECRET ?? "fallback_secret";
   return new TextEncoder().encode(secret);
 }
 
 export interface SessionPayload {
-  sub: number;
+  id: number;
   email: string;
-  role: Role;
-  firstName: string;
+  role: string;
 }
 
 export async function signSession(payload: SessionPayload): Promise<string> {
-  return new SignJWT({ email: payload.email, role: payload.role, firstName: payload.firstName })
+  return new SignJWT({ email: payload.email, role: payload.role })
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject(String(payload.sub))
+    .setSubject(String(payload.id))
     .setIssuedAt()
-    .setExpirationTime("7d")
+    .setExpirationTime("2h")
     .sign(secretKey());
 }
 
@@ -28,13 +26,12 @@ export async function readSession(token: string | undefined): Promise<SessionPay
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secretKey());
-    const sub = Number(payload.sub);
-    if (!Number.isFinite(sub)) return null;
+    const id = Number(payload.sub);
+    if (!Number.isFinite(id)) return null;
     return {
-      sub,
+      id,
       email: String(payload.email ?? ""),
-      role: payload.role === "admin" ? "admin" : "user",
-      firstName: String(payload.firstName ?? "")
+      role: String(payload.role ?? "user"),
     };
   } catch {
     return null;

@@ -1,11 +1,19 @@
 import { cookies } from "next/headers";
 import { readSession, sessionCookieName } from "./session";
-import { findUserById } from "./users-orders";
+import { findUserById, type UserJson } from "./users";
 
-export async function currentUser() {
+export async function currentSession(): Promise<{
+  id: number;
+  email: string;
+  role: string;
+} | null> {
   const jar = cookies();
   const token = jar.get(sessionCookieName)?.value;
-  const payload = await readSession(token);
-  if (!payload) return null;
-  return findUserById(payload.sub);
+  return readSession(token);
+}
+
+export async function currentUser(): Promise<UserJson | null> {
+  const session = await currentSession();
+  if (!session) return null;
+  return findUserById(session.id);
 }

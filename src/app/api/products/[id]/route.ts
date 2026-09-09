@@ -1,39 +1,57 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getProduct, updateProduct, deleteProduct } from "@/lib/products";
-import { productSchema } from "@/lib/validation";
-import { currentUser } from "@/lib/auth";
+import { getProduct, updateProduct, deleteProduct, type ProductInput } from "@/lib/products";
+import { currentSession } from "@/lib/auth";
 
 interface Params {
   params: { id: string };
 }
 
+function invalidId(id: number): boolean {
+  return !Number.isInteger(id) || id <= 0;
+}
+
 export async function GET(_request: NextRequest, { params }: Params) {
-  const product = getProduct(Number(params.id));
-  if (!product) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json({ product });
+  const id = parseInt(params.id, 10);
+  if (invalidId(id)) return NextResponse.json({ message: "Invalid product ID" }, { status: 400 });
+  const product = getProduct(id);
+  if (!product)
+    return NextResponse.json({ message: `Product with id ${id} not found` }, { status: 404 });
+  return NextResponse.json(product);
 }
 
 export async function PUT(request: NextRequest, { params }: Params) {
-  const user = await currentUser();
-  if (!user || user.role !== "admin") {
-    return NextResponse.json({ error: "Admin only" }, { status: 403 });
+  const session = await currentSession();
+  if (!session) return NextResponse.json({ message: "No token provided" }, { status: 401 });
+  if (session.role !== "admin") {
+    return NextResponse.json({ message: "Access denied. Admin rights required." }, { status: 403 });
   }
-  const body = await request.json().catch(() => null);
-  const parsed = productSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid product" }, { status: 400 });
-  }
-  const updated = updateProduct(Number(params.id), parsed.data);
-  if (!updated) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json({ product: updated });
+  const body = (await request.json().catch(() => null)) as Partial<ProductInput> | null;
+  const updated = updateProduct(Number(params.id), body ?? {});
+  if (!updated)
+    return NextResponse.json(
+      { message: `Product with id ${params.id} not found` },
+      { status: 404 },
+    );
+  return NextResponse.json(updated);
 }
 
 export async function DELETE(_request: NextRequest, { params }: Params) {
-  const user = await currentUser();
-  if (!user || user.role !== "admin") {
-    return NextResponse.json({ error: "Admin only" }, { status: 403 });
+  const session = await currentSession();
+  if (!session) return NextResponse.json({ message: "No token provided" }, { status: 401 });
+  if (session.role !== "admin") {
+    return NextResponse.json({ message: "Access denied. Admin rights required." }, { status: 403 });
   }
-  const ok = deleteProduct(Number(params.id));
-  if (!ok) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json({ ok: true });
+  const result = deleteProduct(Number(params.id));
+  if (result === "missing")
+    return NextResponse.json(
+      { message: `Product with id ${params.id} not found` },
+      { status: 404 },
+    );
+  if (result === "conflict") {
+    return NextResponse.json(
+      { message: "Cannot delete product because it has associated orders" },
+      { status: 409 },
+    );
+  }
+  return new NextResponse(null, { status: 204 });
 }

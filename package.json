@@ -7,24 +7,43 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
-    "lint": "next lint",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "seed": "node scripts/seed.mjs",
     "seed:docker": "node scripts/seed.mjs /app/data/mobilegear.db",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@heroicons/react": "^2.2.0",
+    "@reduxjs/toolkit": "^2.12.0",
+    "autoprefixer": "^10.5.5",
+    "axios": "^1.6.2",
     "bcryptjs": "^3.0.2",
+    "formik": "^2.4.9",
+    "framer-motion": "^12.6.3",
     "jose": "^5.9.6",
     "next": "^14.2.5",
+    "postcss": "^8.5.28",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "zod": "^3.23.8"
+    "react-icons": "^5.7.0",
+    "react-multi-carousel": "^2.8.6",
+    "react-redux": "^9.3.0",
+    "tailwindcss": "^3.4.19",
+    "yup": "^1.7.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.1",
     "@types/node": "^22.7.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
-    "cross-env": "^10.1.0",
-    "typescript": "^5.5.3"
+    "eslint": "^9.39.2",
+    "eslint-plugin-react-hooks": "^5.1.1",
+    "eslint-plugin-react-refresh": "^0.5.6",
+    "globals": "^17.12.0",
+    "prettier": "^3.9.6",
+    "typescript": "^5.5.3",
+    "typescript-eslint": "^8.70.0"
   }
 }

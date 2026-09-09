@@ -1,24 +1,23 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
-import Providers from "@/components/Providers";
+import ReduxProviders from "./providers";
 
 export const metadata: Metadata = {
-  title: "MobileGear - Gear you need",
-  description: "Phones, tablets, wearables and accessories with offline-first checkout."
+  title: "Mobile Gear",
+  description: "E-commerce platform for mobile accessories.",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <Providers>
-          <Navbar />
-          <main>{children}</main>
-          <Footer />
-        </Providers>
+        <ReduxProviders>
+          <div data-test="app-container" className="min-h-screen bg-[#09090F]">
+            <Navbar />
+            {children}
+          </div>
+        </ReduxProviders>
       </body>
     </html>
   );
