@@ -1,0 +1,16 @@
+services:
+  web:
+    build: .
+    container_name: mobilegear-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - MG_DB_PATH=/app/data/mobilegear.db
+      - PAYMENTS_PROVIDER=mock
+    volumes:
+      - mobilegear_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  mobilegear_data:
