@@ -6,18 +6,30 @@ import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../store";
 import { logoutUser } from "../store/slices/authSlice";
 import { AppDispatch } from "../store";
-import { BsCart3, BsChevronDown } from "react-icons/bs";
+import { BsCart3, BsChevronDown, BsHeart } from "react-icons/bs";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { fetchWishlist } from "../store/slices/wishlistSlice";
+import SearchBox from "./SearchBox";
+import NotificationBell from "./NotificationBell";
 
 const Navbar = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
-  const navigate = (to: string) => router.push(to);
   const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
   const { items } = useSelector((state: RootState) => state.cart);
+  const { ids: wishlistIds } = useSelector((state: RootState) => state.wishlist);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) dispatch(fetchWishlist());
+  }, [dispatch, isAuthenticated]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -31,7 +43,7 @@ const Navbar = () => {
 
   const handleLogout = () => {
     dispatch(logoutUser());
-    navigate("/login");
+    router.push("/login");
     setIsDropdownOpen(false);
   };
 
@@ -47,12 +59,20 @@ const Navbar = () => {
         </Link>
 
         <div className="flex items-center gap-7">
+          <SearchBox />
           <Link
             href="/products"
             data-test="products-link"
             className="text-[#7A7A8C] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
           >
             Products
+          </Link>
+          <Link
+            href="/compare"
+            data-test="compare-link"
+            className="text-[#7A7A8C] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
+          >
+            Compare
           </Link>
 
           <Link
@@ -76,7 +96,30 @@ const Navbar = () => {
             </AnimatePresence>
           </Link>
 
-          {isAuthenticated ? (
+          <Link
+            href="/wishlist"
+            data-test="wishlist-link"
+            className="relative text-[#7A7A8C] hover:text-[#F0EEFF] transition-colors"
+          >
+            <BsHeart className="text-xl" />
+            <AnimatePresence>
+              {mounted && wishlistIds.length > 0 && (
+                <motion.span
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  exit={{ scale: 0 }}
+                  data-test="wishlist-badge"
+                  className="absolute -top-2 -right-2 bg-[#FF4500] text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold font-body"
+                >
+                  {wishlistIds.length}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </Link>
+
+          {mounted && <NotificationBell />}
+
+          {mounted && isAuthenticated ? (
             <div className="relative" ref={dropdownRef}>
               <button
                 data-test="user-name"
@@ -106,6 +149,22 @@ const Navbar = () => {
                       onClick={() => setIsDropdownOpen(false)}
                     >
                       My Orders
+                    </Link>
+                    <Link
+                      href="/profile"
+                      data-test="profile-link"
+                      className="block px-4 py-2.5 text-sm text-[#9B9BAD] hover:text-[#F0EEFF] hover:bg-[#252535] font-body transition-colors"
+                      onClick={() => setIsDropdownOpen(false)}
+                    >
+                      Profile
+                    </Link>
+                    <Link
+                      href="/returns"
+                      data-test="returns-link"
+                      className="block px-4 py-2.5 text-sm text-[#9B9BAD] hover:text-[#F0EEFF] hover:bg-[#252535] font-body transition-colors"
+                      onClick={() => setIsDropdownOpen(false)}
+                    >
+                      My Returns
                     </Link>
                     {user?.role === "admin" && (
                       <Link

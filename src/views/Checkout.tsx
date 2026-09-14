@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useFormik } from "formik";
 import { useDispatch, useSelector } from "react-redux";
 import { useRouter } from "next/navigation";
 import { RootState, AppDispatch } from "../store";
 import { createPaymentIntent, setShippingAddress } from "../store/slices/checkoutSlice";
 import CheckoutForm from "../components/CheckoutForm";
+import CouponForm from "../components/CouponForm";
+import { SHIPPING_METHODS } from "../lib/shipping";
+import { setShippingMethod } from "../store/slices/checkoutSlice";
 import { shippingAddressSchema } from "../utils/schemas/checkoutSchemas";
 
 const inputClass =
@@ -17,16 +20,26 @@ const errorClass = "mt-1 text-xs text-red-500";
 const Checkout: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
-  const navigate = (to: string) => router.push(to);
 
   const { items, totalPrice } = useSelector((state: RootState) => state.cart);
-  const { clientSecret, isLoading, error, shippingAddress } = useSelector(
+  const { clientSecret, isLoading, error, shippingAddress, coupon, shippingMethod } = useSelector(
     (state: RootState) => state.checkout,
   );
+  const shippingCost =
+    coupon?.kind === "freeship"
+      ? 0
+      : (SHIPPING_METHODS.find((method) => method.id === shippingMethod)?.cost ?? 0);
+  const discountedTotal =
+    Math.round((totalPrice - (coupon?.discount ?? 0) + shippingCost) * 100) / 100;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (items.length === 0) {
-      navigate("/cart");
+      router.push("/cart");
       return;
     }
     const cartItems = items.map((item) => ({
@@ -34,7 +47,7 @@ const Checkout: React.FC = () => {
       quantity: item.quantity,
     }));
     dispatch(createPaymentIntent(cartItems));
-  }, [dispatch, items, navigate]);
+  }, [dispatch, items, router]);
 
   const formik = useFormik({
     initialValues: {
@@ -193,12 +206,56 @@ const Checkout: React.FC = () => {
               type="submit"
               className="w-full bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase py-3.5 rounded-lg transition-colors"
             >
-              {shippingAddress ? "Update address" : "Save address"}
+              {mounted && shippingAddress ? "Update address" : "Save address"}
             </button>
           </form>
         </div>
 
-        {clientSecret && (
+        <div className="bg-[#13131C] rounded-2xl border border-[#252535] p-8">
+          <h2
+            data-test="shipping-method-heading"
+            className="text-lg font-display font-bold text-[#F0EEFF] mb-6"
+          >
+            Shipping method
+          </h2>
+          <div className="space-y-3">
+            {SHIPPING_METHODS.map((method) => (
+              <label
+                key={method.id}
+                data-test="shipping-method-option"
+                className={`flex justify-between items-center border rounded-xl px-4 py-3 cursor-pointer transition-colors ${
+                  shippingMethod === method.id
+                    ? "border-[#FF4500] bg-[#FF4500]/5"
+                    : "border-[#252535] hover:border-[#FF4500]/40"
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <input
+                    type="radio"
+                    name="shipping-method"
+                    data-test={`shipping-method-${method.id}`}
+                    checked={shippingMethod === method.id}
+                    onChange={() => dispatch(setShippingMethod(method.id))}
+                    className="accent-[#FF4500]"
+                  />
+                  <span>
+                    <span className="block text-[#F0EEFF] font-body text-sm font-semibold">
+                      {method.label}
+                    </span>
+                    <span className="block text-[#7A7A8C] font-body text-xs">
+                      {method.description} · {method.eta}
+                    </span>
+                  </span>
+                </span>
+                <span className="text-[#F0EEFF] font-body text-sm font-semibold">
+                  {method.cost === 0 ? "Free" : `$${method.cost.toFixed(2)}`}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {mounted && clientSecret && (
           <div className="bg-[#13131C] rounded-2xl border border-[#252535] p-8">
             <h2 className="text-lg font-display font-bold text-[#F0EEFF] mb-6">Payment</h2>
             <CheckoutForm />
@@ -212,6 +269,7 @@ const Checkout: React.FC = () => {
           >
             Order Summary
           </h2>
+          <CouponForm subtotal={totalPrice} />
           <div className="divide-y divide-[#252535]">
             {items.map((item) => (
               <div key={item.id} className="flex justify-between py-3 text-sm text-[#9B9BAD]">
@@ -222,9 +280,30 @@ const Checkout: React.FC = () => {
               </div>
             ))}
           </div>
+          {coupon && (
+            <div className="flex justify-between pt-3 text-sm text-[#3DDC97] font-body">
+              <span>Discount ({coupon.code})</span>
+              <span data-test="discount-amount">−${coupon.discount.toFixed(2)}</span>
+            </div>
+          )}
+          <div className="flex justify-between pt-3 text-sm text-[#9B9BAD] font-body">
+            <span>Shipping</span>
+            <span data-test="shipping-amount">
+              {shippingCost === 0 ? (
+                <>
+                  Free
+                  {coupon?.kind === "freeship" && (
+                    <span className="text-[#3DDC97]"> ({coupon.code})</span>
+                  )}
+                </>
+              ) : (
+                `$${shippingCost.toFixed(2)}`
+              )}
+            </span>
+          </div>
           <div className="flex justify-between pt-4 mt-2 border-t border-[#252535] font-display font-bold text-[#F0EEFF]">
             <span>Total</span>
-            <span>${totalPrice.toFixed(2)}</span>
+            <span data-test="checkout-total">${discountedTotal.toFixed(2)}</span>
           </div>
         </div>
       </div>

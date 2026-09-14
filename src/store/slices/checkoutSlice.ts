@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import { isAxiosError } from "axios";
 import { ShippingAddress, CartItemPayload } from "../../interfaces/checkout";
+import { AppliedCoupon } from "../../interfaces/coupon";
 import { checkoutService } from "../../services/checkout.service";
 
 interface CheckoutState {
@@ -8,6 +9,8 @@ interface CheckoutState {
   error: string | null;
   clientSecret: string | null;
   shippingAddress: ShippingAddress | null;
+  coupon: AppliedCoupon | null;
+  shippingMethod: string;
   success: boolean;
 }
 
@@ -16,6 +19,8 @@ const initialState: CheckoutState = {
   error: null,
   clientSecret: null,
   shippingAddress: null,
+  coupon: null,
+  shippingMethod: "standard",
   success: false,
 };
 
@@ -33,21 +38,43 @@ export const createPaymentIntent = createAsyncThunk(
   },
 );
 
+function persistCheckout(state: CheckoutState): void {
+  localStorage.setItem(
+    "checkoutState",
+    JSON.stringify({
+      ...state,
+      shippingAddress: state.shippingAddress,
+      coupon: state.coupon,
+      shippingMethod: state.shippingMethod,
+    }),
+  );
+}
+
 const checkoutSlice = createSlice({
   name: "checkout",
   initialState,
   reducers: {
     setShippingAddress: (state, action) => {
       state.shippingAddress = action.payload;
-      localStorage.setItem(
-        "checkoutState",
-        JSON.stringify({ ...state, shippingAddress: action.payload }),
-      );
+      persistCheckout(state);
+    },
+    setCoupon: (state, action) => {
+      state.coupon = action.payload;
+      persistCheckout(state);
+    },
+    setShippingMethod: (state, action) => {
+      state.shippingMethod = action.payload;
+      persistCheckout(state);
+    },
+    clearCoupon: (state) => {
+      state.coupon = null;
+      persistCheckout(state);
     },
     resetCheckout: (state) => {
       state.isLoading = false;
       state.error = null;
       state.clientSecret = null;
+      state.coupon = null;
       state.success = false;
       localStorage.removeItem("checkoutState");
     },
@@ -71,5 +98,6 @@ const checkoutSlice = createSlice({
 });
 
 export type { ShippingAddress };
-export const { setShippingAddress, resetCheckout } = checkoutSlice.actions;
+export const { setShippingAddress, setCoupon, clearCoupon, setShippingMethod, resetCheckout } =
+  checkoutSlice.actions;
 export default checkoutSlice.reducer;

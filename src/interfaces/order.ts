@@ -9,13 +9,26 @@ export interface OrderItem {
   product?: Product;
 }
 
+export interface OrderEvent {
+  id: number;
+  status: string;
+  note: string;
+  createdAt: string;
+}
+
 export interface Order {
   id: number;
   userId: number;
   items: OrderItem[];
   total: number;
   paymentIntentId: string;
-  status: "pending" | "processing" | "shipped" | "delivered" | "cancelled";
+  couponCode?: string;
+  discount?: number;
+  trackingRef?: string;
+  shippingMethod?: string;
+  shippingCost?: number;
+  events?: OrderEvent[];
+  status: "pending" | "processing" | "shipped" | "delivered" | "cancelled" | "completed";
   shippingAddress: ShippingAddress;
   createdAt: string;
   updatedAt?: string;
@@ -25,6 +38,8 @@ export interface CreateOrderPayload {
   items: OrderItem[];
   totalAmount: number;
   paymentIntentId: string;
+  couponCode?: string;
+  shippingMethod?: string;
   status: string;
   shippingAddress: ShippingAddress;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSelector, useDispatch } from "react-redux";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
@@ -8,6 +8,8 @@ import { AppDispatch, RootState } from "../store";
 import { fetchProducts } from "../store/slices/productSlice";
 import "react-multi-carousel/lib/styles.css";
 import FeaturedProducts from "../components/FeaturedProducts";
+import ProductList from "../components/ProductList";
+import { loadRecent, RecentProduct } from "../utils/recentlyViewed";
 
 const stagger: Variants = {
   hidden: { opacity: 0 },
@@ -40,6 +42,13 @@ const categories = [
 const Home: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const { user } = useSelector((state: RootState) => state.auth);
+  const [mounted, setMounted] = useState(false);
+  const [recent, setRecent] = useState<RecentProduct[]>([]);
+
+  useEffect(() => {
+    setMounted(true);
+    setRecent(loadRecent());
+  }, []);
 
   useEffect(() => {
     dispatch(fetchProducts());
@@ -100,7 +109,7 @@ const Home: React.FC = () => {
           </motion.p>
 
           <AnimatePresence mode="wait">
-            {user ? (
+            {mounted && user ? (
               <motion.div key="user" variants={rise} className="flex flex-col items-center gap-2">
                 <p
                   data-test="welcome-message"
@@ -212,6 +221,21 @@ const Home: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {mounted && recent.length > 0 && (
+        <section className="py-20 border-t border-[#252535]">
+          <div className="container mx-auto px-6">
+            <h2
+              data-test="recent-heading"
+              className="font-bold text-[#F0EEFF] text-3xl mb-10"
+              style={{ fontFamily: "'Big Shoulders Display', sans-serif" }}
+            >
+              Recently viewed
+            </h2>
+            <ProductList products={recent} error={null} loading={false} />
+          </div>
+        </section>
+      )}
     </div>
   );
 };

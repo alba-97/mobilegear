@@ -45,6 +45,54 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             >
               Products
             </Link>
+
+            <Link
+              data-test="admin-nav-coupons"
+              href="/admin/coupons"
+              className={navLink("/admin/coupons")}
+            >
+              Coupons
+            </Link>
+
+            <Link
+              data-test="admin-nav-inventory"
+              href="/admin/inventory"
+              className={navLink("/admin/inventory")}
+            >
+              Inventory
+            </Link>
+
+            <Link
+              data-test="admin-nav-reports"
+              href="/admin/reports"
+              className={navLink("/admin/reports")}
+            >
+              Reports
+            </Link>
+
+            <Link
+              data-test="admin-nav-users"
+              href="/admin/users"
+              className={navLink("/admin/users")}
+            >
+              Users
+            </Link>
+
+            <Link
+              data-test="admin-nav-reviews"
+              href="/admin/reviews"
+              className={navLink("/admin/reviews")}
+            >
+              Reviews
+            </Link>
+
+            <Link
+              data-test="admin-nav-returns"
+              href="/admin/returns"
+              className={navLink("/admin/returns")}
+            >
+              Returns
+            </Link>
           </div>
         </div>
       </nav>

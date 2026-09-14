@@ -2,8 +2,13 @@
 
 import React, { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { AppDispatch, RootState } from "../store";
 import { fetchUserOrders } from "../store/slices/orderSlice";
+import { fetchProductById, Product } from "../store/slices/productSlice";
+import { addToCart } from "../store/slices/cartSlice";
+import OrderTimeline from "../components/OrderTimeline";
 
 const statusStyles: Record<string, string> = {
   delivered: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20",
@@ -16,11 +21,24 @@ const statusStyles: Record<string, string> = {
 
 const OrderHistory: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
+  const router = useRouter();
   const { orders, isLoading, error } = useSelector((state: RootState) => state.orders);
 
   useEffect(() => {
     dispatch(fetchUserOrders());
   }, [dispatch]);
+
+  const handleBuyAgain = async (productIds: number[]) => {
+    try {
+      for (const productId of productIds) {
+        const product = (await dispatch(fetchProductById(productId)).unwrap()) as Product;
+        dispatch(addToCart(product));
+      }
+      router.push("/cart");
+    } catch {
+      return;
+    }
+  };
 
   if (isLoading) {
     return (
@@ -70,12 +88,13 @@ const OrderHistory: React.FC = () => {
                 >
                   <div className="flex justify-between items-start mb-5">
                     <div>
-                      <p
+                      <Link
                         data-test="order-number"
-                        className="text-[#F0EEFF] font-body font-semibold"
+                        href={`/orders/${order.id}`}
+                        className="text-[#F0EEFF] font-body font-semibold hover:text-[#FF4500] transition-colors"
                       >
                         Order #{order.id}
-                      </p>
+                      </Link>
                       <p className="text-[#7A7A8C] font-body text-sm mt-0.5">
                         {new Date(order.createdAt).toLocaleDateString()}
                       </p>
@@ -132,16 +151,42 @@ const OrderHistory: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="border-t border-[#252535] mt-5 pt-4 flex justify-between items-center">
-                    <span className="text-[#7A7A8C] font-body text-sm font-medium uppercase tracking-widest">
-                      Total
-                    </span>
-                    <span
-                      data-test="order-total"
-                      className="text-[#F0EEFF] font-body text-lg font-bold"
+                  <div className="border-t border-[#252535] mt-5 pt-4 space-y-1">
+                    {order.couponCode && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-[#3DDC97] font-body text-sm">
+                          Coupon {order.couponCode}
+                        </span>
+                        <span
+                          data-test="order-discount"
+                          className="text-[#3DDC97] font-body text-sm font-medium"
+                        >
+                          −${(order.discount ?? 0).toFixed(2)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center">
+                      <span className="text-[#7A7A8C] font-body text-sm font-medium uppercase tracking-widest">
+                        Total
+                      </span>
+                      <span
+                        data-test="order-total"
+                        className="text-[#F0EEFF] font-body text-lg font-bold"
+                      >
+                        ${order.total.toFixed?.(2)}
+                      </span>
+                    </div>
+                  </div>
+                  <OrderTimeline events={order.events ?? []} trackingRef={order.trackingRef} />
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      data-test="buy-again"
+                      type="button"
+                      onClick={() => handleBuyAgain(order.items.map((item) => item.productId))}
+                      className="bg-[#1E1E2C] hover:bg-[#252535] border border-[#252535] text-[#F0EEFF] font-body text-xs font-semibold px-4 py-2 rounded-lg transition-colors"
                     >
-                      ${order.total.toFixed?.(2)}
-                    </span>
+                      Buy again
+                    </button>
                   </div>
                 </div>
               );

@@ -8,6 +8,8 @@ import { AppDispatch } from "../store";
 import { Product } from "../store/slices/productSlice";
 import { addToCart } from "../store/slices/cartSlice";
 import Spinner from "./Spinner";
+import WishlistButton from "./WishlistButton";
+import CompareButton from "./CompareButton";
 
 interface ProductListProps {
   products: Product[];
@@ -73,20 +75,24 @@ const ProductList = memo(({ products, error, loading }: ProductListProps) => {
             >
               {product.description}
             </p>
-            <div className="mt-4 flex items-center justify-between">
+            <div className="mt-4 flex items-center justify-between gap-2 flex-wrap">
               <span
                 data-test="product-price"
                 className="font-display font-bold text-[#FF4500] text-lg"
               >
                 ${product.price.toFixed(2)}
               </span>
-              <button
-                data-test="add-to-cart"
-                onClick={() => dispatch(addToCart(product))}
-                className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
-              >
-                Add to cart
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  data-test="add-to-cart"
+                  onClick={() => dispatch(addToCart(product))}
+                  className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
+                >
+                  Add to cart
+                </button>
+                <WishlistButton productId={product.id} />
+                <CompareButton product={product} />
+              </div>
             </div>
           </div>
         </motion.div>

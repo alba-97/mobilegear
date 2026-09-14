@@ -7,16 +7,25 @@ import { clearCart } from "../store/slices/cartSlice";
 import { createOrder } from "../store/slices/orderSlice";
 import { RootState, AppDispatch } from "../store";
 import { resetCheckout } from "../store/slices/checkoutSlice";
+import { shippingCost } from "../lib/shipping";
 
 const CheckoutSuccess: React.FC = () => {
   const router = useRouter();
   const rawParams = useSearchParams();
   const searchParams = rawParams ?? new URLSearchParams();
-  const navigate = (to: string) => router.push(to);
   const dispatch = useDispatch<AppDispatch>();
   const [error, setError] = useState<string | null>(null);
   const { items, totalPrice } = useSelector((state: RootState) => state.cart);
-  const { shippingAddress } = useSelector((state: RootState) => state.checkout);
+  const { shippingAddress, coupon, shippingMethod } = useSelector(
+    (state: RootState) => state.checkout,
+  );
+  const discountedTotal =
+    Math.round(
+      (totalPrice -
+        (coupon?.discount ?? 0) +
+        (coupon?.kind === "freeship" ? 0 : shippingCost(shippingMethod))) *
+        100,
+    ) / 100;
 
   useEffect(() => {
     const createOrderFromPayment = async () => {
@@ -41,8 +50,10 @@ const CheckoutSuccess: React.FC = () => {
               quantity: item.quantity,
               price: item.price,
             })),
-            totalAmount: totalPrice,
+            totalAmount: discountedTotal,
             paymentIntentId,
+            couponCode: coupon?.code ?? "",
+            shippingMethod,
             status: "completed",
             shippingAddress,
           }),
@@ -52,7 +63,7 @@ const CheckoutSuccess: React.FC = () => {
         dispatch(resetCheckout());
 
         setTimeout(() => {
-          navigate("/orders");
+          router.push("/orders");
         }, 5000);
       } catch (err) {
         console.error("Failed to create order:", err);
@@ -61,7 +72,7 @@ const CheckoutSuccess: React.FC = () => {
     };
 
     createOrderFromPayment();
-  }, [dispatch, items, totalPrice, navigate, router, rawParams, shippingAddress]);
+  }, [dispatch, items, totalPrice, router, rawParams, shippingAddress, coupon, shippingMethod]);
 
   if (error) {
     return (
@@ -90,7 +101,7 @@ const CheckoutSuccess: React.FC = () => {
           </p>
           <button
             data-test="return-to-cart"
-            onClick={() => navigate("/cart")}
+            onClick={() => router.push("/cart")}
             className="bg-[#FF4500] text-white px-6 py-2 rounded hover:bg-[#FF6B47]"
           >
             Return to Cart

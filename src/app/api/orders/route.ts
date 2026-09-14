@@ -40,6 +40,8 @@ export async function POST(request: NextRequest) {
     items?: Array<{ productId: number; quantity: number; price?: number }>;
     totalAmount?: number;
     paymentIntentId?: string;
+    couponCode?: string;
+    shippingMethod?: string;
     shippingAddress?: {
       street: string;
       city: string;
@@ -53,6 +55,8 @@ export async function POST(request: NextRequest) {
       items: body?.items ?? [],
       totalAmount: Number(body?.totalAmount ?? 0),
       paymentIntentId: body?.paymentIntentId ?? "",
+      couponCode: body?.couponCode ?? "",
+      shippingMethod: body?.shippingMethod ?? "standard",
       shippingAddress: body?.shippingAddress ?? {
         street: "",
         city: "",

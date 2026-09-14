@@ -8,6 +8,9 @@ import { AppDispatch, RootState } from "../store";
 import { fetchProductById } from "../store/slices/productSlice";
 import { addToCart } from "../store/slices/cartSlice";
 import Spinner from "../components/Spinner";
+import Reviews from "../components/Reviews";
+import WishlistButton from "../components/WishlistButton";
+import { recordView } from "../utils/recentlyViewed";
 
 const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
   const id = productId;
@@ -18,6 +21,20 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
   useEffect(() => {
     if (id) dispatch(fetchProductById(parseInt(id)));
   }, [dispatch, id]);
+
+  useEffect(() => {
+    if (selectedProduct) {
+      recordView({
+        id: selectedProduct.id,
+        name: selectedProduct.name,
+        description: selectedProduct.description,
+        img: selectedProduct.img,
+        price: selectedProduct.price,
+        category: selectedProduct.category,
+        stock: selectedProduct.stock,
+      });
+    }
+  }, [selectedProduct]);
 
   const handleAddToCart = () => {
     if (selectedProduct) {
@@ -150,8 +167,10 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
             >
               {selectedProduct.stock > 0 ? "Add to Cart" : "Out of Stock"}
             </motion.button>
+            <WishlistButton productId={selectedProduct.id} />
           </div>
         </motion.div>
+        <Reviews productId={selectedProduct.id} />
       </div>
     </div>
   );

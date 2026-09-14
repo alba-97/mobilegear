@@ -61,6 +61,9 @@ const ProductsPage: React.FC = () => {
   const [draftSortOrder, setDraftSortOrder] = useState<"asc" | "desc" | "">(
     filters.sortOrder || "",
   );
+  const [draftMinRating, setDraftMinRating] = useState<string>(
+    filters.minRating !== undefined ? String(filters.minRating) : "",
+  );
 
   const buildSearchFromParams = (params: URLSearchParams) => {
     const next = new URLSearchParams();
@@ -68,6 +71,7 @@ const ProductsPage: React.FC = () => {
     const searchTerm = params.get("searchTerm") || "";
     const minPrice = params.get("minPrice") || "";
     const maxPrice = params.get("maxPrice") || "";
+    const minRating = params.get("minRating") || "";
     const sortBy = params.get("sortBy") || "";
     const sortOrder = params.get("sortOrder") || "";
     const page = parsePageParam(params);
@@ -75,6 +79,7 @@ const ProductsPage: React.FC = () => {
     if (searchTerm) next.set("searchTerm", searchTerm);
     if (minPrice) next.set("minPrice", minPrice);
     if (maxPrice) next.set("maxPrice", maxPrice);
+    if (minRating) next.set("minRating", minRating);
     if (sortBy) next.set("sortBy", sortBy);
     if (sortOrder) next.set("sortOrder", sortOrder);
     next.set("page", String(page));
@@ -87,6 +92,7 @@ const ProductsPage: React.FC = () => {
     if (draftSearchTerm) next.set("searchTerm", draftSearchTerm);
     if (draftMinPrice) next.set("minPrice", draftMinPrice);
     if (draftMaxPrice) next.set("maxPrice", draftMaxPrice);
+    if (draftMinRating) next.set("minRating", draftMinRating);
     if (draftSortBy) next.set("sortBy", draftSortBy);
     if (draftSortOrder) next.set("sortOrder", draftSortOrder);
     next.set("page", "1");
@@ -116,6 +122,7 @@ const ProductsPage: React.FC = () => {
 
     const nextMinPrice = parseNumberParam("minPrice");
     const nextMaxPrice = parseNumberParam("maxPrice");
+    const nextMinRating = parseNumberParam("minRating");
     const sortByParam = params.get("sortBy") || "";
     const nextSortBy = sortByParam || undefined;
     const sortOrderParam = params.get("sortOrder") || "";
@@ -140,6 +147,7 @@ const ProductsPage: React.FC = () => {
       filters.searchTerm !== nextSearchTerm ||
       filters.minPrice !== nextMinPrice ||
       filters.maxPrice !== nextMaxPrice ||
+      filters.minRating !== nextMinRating ||
       filters.sortBy !== nextSortBy ||
       filters.sortOrder !== nextSortOrder ||
       (filters.page || 1) !== nextPage;
@@ -148,6 +156,7 @@ const ProductsPage: React.FC = () => {
     setDraftSearchTerm(nextSearchTerm || "");
     setDraftMinPrice(nextMinPrice !== undefined ? String(nextMinPrice) : "");
     setDraftMaxPrice(nextMaxPrice !== undefined ? String(nextMaxPrice) : "");
+    setDraftMinRating(nextMinRating !== undefined ? String(nextMinRating) : "");
     setDraftSortBy(nextSortBy || "");
     setDraftSortOrder(nextSortOrder || "");
 
@@ -159,6 +168,7 @@ const ProductsPage: React.FC = () => {
         searchTerm: nextSearchTerm,
         minPrice: nextMinPrice,
         maxPrice: nextMaxPrice,
+        minRating: nextMinRating,
         sortBy: nextSortBy,
         sortOrder: nextSortOrder,
         page: nextPage,
@@ -183,6 +193,7 @@ const ProductsPage: React.FC = () => {
         searchTerm: draftSearchTerm || undefined,
         minPrice: parseDraftNumber(draftMinPrice),
         maxPrice: parseDraftNumber(draftMaxPrice),
+        minRating: parseDraftNumber(draftMinRating),
         sortBy: draftSortBy || undefined,
         sortOrder: draftSortOrder || undefined,
         page: 1,
@@ -327,7 +338,7 @@ const ProductsPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label htmlFor="category" className={labelClass}>
                 Category
@@ -377,6 +388,27 @@ const ProductsPage: React.FC = () => {
                 className={inputClass}
                 placeholder="Any"
               />
+            </div>
+            <div>
+              <label htmlFor="minRating" className={labelClass}>
+                Min. Rating
+              </label>
+              <select
+                data-test="min-rating"
+                id="minRating"
+                value={draftMinRating}
+                onChange={(e) => setDraftMinRating(e.target.value)}
+                className={inputClass + " appearance-none"}
+              >
+                <option value="" className="bg-[#13131C]">
+                  Any rating
+                </option>
+                {[5, 4, 3].map((stars) => (
+                  <option key={stars} value={stars} className="bg-[#13131C]">
+                    {stars}★ & up
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

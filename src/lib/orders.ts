@@ -1,5 +1,8 @@
 import { getDb } from "./db";
 import { getProduct } from "./products";
+import { quoteDiscount, consumeCoupon } from "./coupons";
+import { notify, notifyAdmins } from "./notifications";
+import { shippingMethod } from "./shipping";
 
 export interface OrderItemJson {
   id: number;
@@ -20,6 +23,13 @@ export interface OrderItemJson {
   } | null;
 }
 
+export interface OrderEventJson {
+  id: number;
+  status: string;
+  note: string;
+  createdAt: string;
+}
+
 export interface OrderJson {
   id: number;
   userId: number;
@@ -27,8 +37,14 @@ export interface OrderJson {
   total: number;
   paymentIntentId: string;
   shippingAddressId: number;
+  couponCode: string;
+  discount: number;
+  trackingRef: string;
+  shippingMethod: string;
+  shippingCost: number;
   createdAt: string;
   updatedAt: string;
+  events: OrderEventJson[];
   items: OrderItemJson[];
   shippingAddress: {
     id: number;
@@ -55,8 +71,37 @@ interface OrderRow {
   total: number;
   payment_intent_id: string;
   shipping_address_id: number;
+  coupon_code: string;
+  discount: number;
+  tracking_ref: string;
+  shipping_method: string;
+  shipping_cost: number;
   created_at: string;
   updated_at: string;
+}
+
+export function logOrderEvent(orderId: number, status: string, note = "", at?: string): void {
+  getDb()
+    .prepare("INSERT INTO order_events (order_id, status, note, created_at) VALUES (?, ?, ?, ?)")
+    .run(orderId, status, note, at ?? new Date().toISOString());
+}
+
+export function listOrderEvents(orderId: number): OrderEventJson[] {
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC")
+    .all(orderId) as unknown as Array<{
+    id: number;
+    status: string;
+    note: string;
+    created_at: string;
+  }>;
+  return rows.map((row) => ({
+    id: row.id,
+    status: row.status,
+    note: row.note,
+    createdAt: row.created_at,
+  }));
 }
 
 export function assembleOrder(orderId: number): OrderJson | null {
@@ -95,8 +140,14 @@ export function assembleOrder(orderId: number): OrderJson | null {
     total: row.total,
     paymentIntentId: row.payment_intent_id,
     shippingAddressId: row.shipping_address_id,
+    couponCode: row.coupon_code ?? "",
+    discount: row.discount ?? 0,
+    trackingRef: row.tracking_ref ?? "",
+    shippingMethod: row.shipping_method ?? "standard",
+    shippingCost: row.shipping_cost ?? 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    events: listOrderEvents(row.id),
     items: items.map((item) => {
       const product = getProduct(item.product_id);
       return {
@@ -137,6 +188,8 @@ export interface CreateOrderInput {
   items: Array<{ productId: number; quantity: number; price?: number }>;
   totalAmount: number;
   paymentIntentId: string;
+  couponCode?: string;
+  shippingMethod?: string;
   shippingAddress: {
     street: string;
     city: string;
@@ -161,6 +214,25 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
   }
   const now = new Date().toISOString();
   const address = input.shippingAddress ?? {};
+  const subtotal = input.items.reduce((sum, item) => {
+    const product = getProduct(item.productId);
+    return sum + (product ? product.price * item.quantity : 0);
+  }, 0);
+  let discount = 0;
+  let couponCode = "";
+  let couponKind = "";
+  if (input.couponCode) {
+    const quote = quoteDiscount(input.couponCode, subtotal, new Date(now));
+    discount = quote.discount;
+    couponCode = quote.code;
+    couponKind = quote.kind;
+  }
+  const method = shippingMethod(input.shippingMethod);
+  const shipCost = couponKind === "freeship" ? 0 : method.cost;
+  const expectedTotal = Math.round((subtotal - discount + shipCost) * 100) / 100;
+  if (Math.abs(Number(input.totalAmount) - expectedTotal) > 0.01) {
+    throw new ShopError(400, "Order total does not match");
+  }
   db.exec("BEGIN;");
   try {
     const addressId = Number(
@@ -181,10 +253,20 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
     const orderId = Number(
       db
         .prepare(
-          "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, created_at, updated_at) VALUES (?, 'completed', ?, ?, ?, ?, ?)",
+          "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, shipping_method, shipping_cost, created_at, updated_at) VALUES (?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
-        .run(userId, input.totalAmount, input.paymentIntentId ?? "", addressId, now, now)
-        .lastInsertRowid,
+        .run(
+          userId,
+          input.totalAmount,
+          input.paymentIntentId ?? "",
+          addressId,
+          couponCode,
+          discount,
+          method.id,
+          shipCost,
+          now,
+          now,
+        ).lastInsertRowid,
     );
     const insertItem = db.prepare(
       "INSERT INTO cart_items (order_id, product_id, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -197,10 +279,30 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
       if (!product) throw new ShopError(400, `Product with id ${item.productId} not found`);
       insertItem.run(orderId, item.productId, item.quantity, product.price, now, now);
       decrement.run(item.quantity, now, item.productId);
+      const after = getProduct(item.productId);
+      if (after && after.stock <= 5 && product.stock > 5) {
+        notifyAdmins(
+          "stock_low",
+          `${product.name} is low on stock`,
+          `Only ${after.stock} left in inventory.`,
+          "/admin/inventory",
+          now,
+        );
+      }
     }
+    if (couponCode) consumeCoupon(couponCode);
+    logOrderEvent(orderId, "completed", couponCode ? `Coupon ${couponCode} applied` : "", now);
     db.exec("COMMIT;");
     const created = assembleOrder(orderId);
     if (!created) throw new ShopError(500, "Failed to create order");
+    notify(
+      userId,
+      "order_placed",
+      `Order #${orderId} confirmed`,
+      `Total $${created.total.toFixed(2)}.`,
+      "/orders",
+      now,
+    );
     return created;
   } catch (error) {
     db.exec("ROLLBACK;");
@@ -298,15 +400,46 @@ export function getOrderForUser(orderId: number, userId: number): OrderJson | nu
   return assembleOrder(row.id);
 }
 
-export function updateOrderStatus(orderId: number, status: string): OrderJson | null {
+export function updateOrderStatus(orderId: number, status: string, note = ""): OrderJson | null {
   const db = getDb();
   const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId) as unknown as
     OrderRow | undefined;
   if (!row) return null;
-  db.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?").run(
+  const now = new Date().toISOString();
+  let trackingRef = row.tracking_ref ?? "";
+  if (status === "shipped" && !trackingRef) {
+    trackingRef = `MG-${String(orderId).padStart(6, "0")}-TRK`;
+  }
+  db.prepare("UPDATE orders SET status = ?, tracking_ref = ?, updated_at = ? WHERE id = ?").run(
     status,
-    new Date().toISOString(),
+    trackingRef,
+    now,
     orderId,
   );
-  return assembleOrder(orderId);
+  logOrderEvent(orderId, status, note, now);
+  const updated = assembleOrder(orderId);
+  if (updated) {
+    if (status === "shipped") {
+      notify(
+        row.user_id,
+        "order_shipped",
+        `Order #${orderId} shipped`,
+        `Tracking ${trackingRef}.`,
+        "/orders",
+        now,
+      );
+    } else if (status === "delivered") {
+      notify(
+        row.user_id,
+        "order_delivered",
+        `Order #${orderId} delivered`,
+        "Enjoy your gear.",
+        "/orders",
+        now,
+      );
+    } else if (status === "cancelled") {
+      notify(row.user_id, "order_cancelled", `Order #${orderId} cancelled`, note, "/orders", now);
+    }
+  }
+  return updated;
 }
