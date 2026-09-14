@@ -11,6 +11,7 @@ import {
   deleteProduct,
 } from "../store/slices/productSlice";
 import AdminLayout from "../components/AdminLayout";
+import DashboardOverview from "../components/DashboardOverview";
 
 interface Product {
   id: number;
@@ -117,6 +118,7 @@ const AdminDashboard: React.FC = () => {
   return (
     <AdminLayout>
       <div className="max-w-5xl mx-auto space-y-10">
+        <DashboardOverview orders={orders} products={products} />
         <section className="mt-4">
           <div className="flex items-center justify-between mb-6">
             <h1
