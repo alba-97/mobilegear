@@ -10,7 +10,6 @@ import { removeFromCart, updateQuantity, clearCart } from "../store/slices/cartS
 const Cart: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
-  const navigate = (to: string) => router.push(to);
   const { items, totalItems, totalPrice } = useSelector((state: RootState) => state.cart);
   const { user } = useSelector((state: RootState) => state.auth);
 
@@ -25,8 +24,8 @@ const Cart: React.FC = () => {
   };
 
   const handleCheckout = () => {
-    if (!user) navigate("/login");
-    else navigate("/checkout");
+    if (!user) router.push("/login");
+    else router.push("/checkout");
   };
 
   return (

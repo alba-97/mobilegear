@@ -1,6 +1,6 @@
 "use client";
 
-import React, { ReactNode, useEffect } from "react";
+import React, { ReactNode, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { RootState } from "../store";
@@ -12,15 +12,20 @@ interface PrivateRouteProps {
 
 const PrivateRoute: React.FC<PrivateRouteProps> = ({ allowedRoles, children }) => {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const { user, isAuthenticated, isLoading } = useSelector((state: RootState) => state.auth);
 
   useEffect(() => {
-    if (isLoading) return;
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted || isLoading) return;
     if (!isAuthenticated) router.replace("/login");
     else if (user && !allowedRoles.includes(user.role)) router.replace("/");
-  }, [isLoading, isAuthenticated, user, allowedRoles, router]);
+  }, [mounted, isLoading, isAuthenticated, user, allowedRoles, router]);
 
-  if (isLoading) return null;
+  if (!mounted || isLoading) return null;
 
   if (!isAuthenticated) return null;
 

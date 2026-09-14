@@ -13,7 +13,6 @@ import { registerSchema } from "../utils/schemas/authSchemas";
 const Register: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
-  const navigate = (to: string) => router.push(to);
   const { isLoading, error } = useSelector((state: RootState) => state.auth);
 
   const formik = useFormik({
@@ -35,7 +34,7 @@ const Register: React.FC = () => {
             password: values.password,
           }),
         ).unwrap();
-        navigate("/login");
+        router.push("/login");
       } catch {
         console.error("Registration failed");
       }

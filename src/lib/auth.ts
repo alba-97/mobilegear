@@ -7,7 +7,7 @@ export async function currentSession(): Promise<{
   email: string;
   role: string;
 } | null> {
-  const jar = cookies();
+  const jar = await cookies();
   const token = jar.get(sessionCookieName)?.value;
   return readSession(token);
 }

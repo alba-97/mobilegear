@@ -3,7 +3,7 @@ import { getProduct, updateProduct, deleteProduct, type ProductInput } from "@/l
 import { currentSession } from "@/lib/auth";
 
 interface Params {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 function invalidId(id: number): boolean {
@@ -11,7 +11,8 @@ function invalidId(id: number): boolean {
 }
 
 export async function GET(_request: NextRequest, { params }: Params) {
-  const id = parseInt(params.id, 10);
+  const { id: rawId } = await params;
+  const id = parseInt(rawId, 10);
   if (invalidId(id)) return NextResponse.json({ message: "Invalid product ID" }, { status: 400 });
   const product = getProduct(id);
   if (!product)
@@ -26,12 +27,10 @@ export async function PUT(request: NextRequest, { params }: Params) {
     return NextResponse.json({ message: "Access denied. Admin rights required." }, { status: 403 });
   }
   const body = (await request.json().catch(() => null)) as Partial<ProductInput> | null;
-  const updated = updateProduct(Number(params.id), body ?? {});
+  const { id: rawId } = await params;
+  const updated = updateProduct(Number(rawId), body ?? {});
   if (!updated)
-    return NextResponse.json(
-      { message: `Product with id ${params.id} not found` },
-      { status: 404 },
-    );
+    return NextResponse.json({ message: `Product with id ${rawId} not found` }, { status: 404 });
   return NextResponse.json(updated);
 }
 
@@ -41,12 +40,10 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
   if (session.role !== "admin") {
     return NextResponse.json({ message: "Access denied. Admin rights required." }, { status: 403 });
   }
-  const result = deleteProduct(Number(params.id));
+  const { id: rawId } = await params;
+  const result = deleteProduct(Number(rawId));
   if (result === "missing")
-    return NextResponse.json(
-      { message: `Product with id ${params.id} not found` },
-      { status: 404 },
-    );
+    return NextResponse.json({ message: `Product with id ${rawId} not found` }, { status: 404 });
   if (result === "conflict") {
     return NextResponse.json(
       { message: "Cannot delete product because it has associated orders" },

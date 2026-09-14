@@ -13,7 +13,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <ReduxProviders>
-          <div data-test="app-container" className="min-h-screen bg-[#09090F]">
+          <div
+            data-test="app-container"
+            className="min-h-screen bg-[#09090F]"
+            suppressHydrationWarning
+          >
             <Navbar />
             {children}
           </div>
