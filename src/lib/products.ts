@@ -45,6 +45,7 @@ export interface ProductQuery {
   searchTerm?: string;
   minPrice?: number;
   maxPrice?: number;
+  minRating?: number;
   outOfStock?: string;
   sortBy?: string;
   sortOrder?: string;
@@ -61,11 +62,13 @@ export function parseProductQuery(params: URLSearchParams): ProductQuery {
   };
   const page = num("page");
   const limit = num("limit");
+  const minRating = num("minRating");
   return {
     category: params.get("category") ?? undefined,
     searchTerm: params.get("searchTerm") ?? undefined,
     minPrice: num("minPrice"),
     maxPrice: num("maxPrice"),
+    minRating: minRating === undefined ? undefined : Math.max(1, Math.min(5, minRating)),
     outOfStock: params.get("outOfStock") ?? undefined,
     sortBy: params.get("sortBy") ?? undefined,
     sortOrder: params.get("sortOrder") ?? undefined,
@@ -106,6 +109,12 @@ export function listProducts(query: ProductQuery): {
   if (query.maxPrice !== undefined) {
     conditions.push("price <= ?");
     args.push(query.maxPrice);
+  }
+  if (query.minRating !== undefined) {
+    conditions.push(
+      "(SELECT COALESCE(AVG(rating), 0) FROM reviews WHERE reviews.product_id = products.id) >= ?",
+    );
+    args.push(query.minRating);
   }
   if (query.outOfStock === "yes") conditions.push("stock = 0");
   if (query.outOfStock === "no") conditions.push("stock > 0");
@@ -197,4 +206,24 @@ export function deleteProduct(id: number): "deleted" | "missing" | "conflict" {
   if (used.count > 0) return "conflict";
   db.prepare("DELETE FROM products WHERE id = ?").run(id);
   return "deleted";
+}
+
+export interface Suggestion {
+  id: number;
+  name: string;
+  price: number;
+  category: string;
+  img: string;
+}
+
+export function suggestProducts(term: string, limit = 8): Suggestion[] {
+  const trimmed = term.trim();
+  if (trimmed.length < 2) return [];
+  const db = getDb();
+  const rows = db
+    .prepare(
+      "SELECT id, name, price, category, img FROM products WHERE name LIKE ? ORDER BY id ASC LIMIT ?",
+    )
+    .all(`%${trimmed}%`, Math.max(1, Math.min(20, limit))) as unknown as Suggestion[];
+  return rows;
 }

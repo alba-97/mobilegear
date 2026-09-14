@@ -14,6 +14,7 @@ export interface ProductFilters {
   searchTerm?: string;
   minPrice?: number;
   maxPrice?: number;
+  minRating?: number;
   category?: string;
   outOfStock?: string;
   sortBy?: string;
