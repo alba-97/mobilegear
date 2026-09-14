@@ -26,10 +26,17 @@ export const orderService = {
     return data;
   },
 
-  updateStatus: async (orderId: number, status: Order["status"]): Promise<Order> => {
+  getById: async (orderId: number): Promise<Order> => {
+    const { data } = await axios.get<Order>(`${API_URL}/orders/${orderId}`, {
+      withCredentials: true,
+    });
+    return data;
+  },
+
+  updateStatus: async (orderId: number, status: Order["status"], note?: string): Promise<Order> => {
     const { data } = await axios.patch<Order>(
       `${API_URL}/orders/${orderId}/status`,
-      { status },
+      note ? { status, note } : { status },
       { withCredentials: true },
     );
     return data;

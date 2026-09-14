@@ -80,14 +80,28 @@ export const fetchAllOrders = createAsyncThunk<OrdersResponse>(
   },
 );
 
+export const fetchOrderById = createAsyncThunk(
+  "orders/fetchOrderById",
+  async (orderId: number, { rejectWithValue }) => {
+    try {
+      return await orderService.getById(orderId);
+    } catch (error: unknown) {
+      if (error instanceof AxiosError) {
+        return rejectWithValue(error.response?.data?.message || "Failed to fetch order");
+      }
+      return rejectWithValue("Failed to fetch order");
+    }
+  },
+);
+
 export const updateOrderStatus = createAsyncThunk(
   "orders/updateOrderStatus",
   async (
-    { orderId, status }: { orderId: number; status: Order["status"] },
+    { orderId, status, note }: { orderId: number; status: Order["status"]; note?: string },
     { rejectWithValue },
   ) => {
     try {
-      return await orderService.updateStatus(orderId, status);
+      return await orderService.updateStatus(orderId, status, note);
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
         return rejectWithValue(error.response?.data.message || "Failed to update order status");
@@ -155,6 +169,19 @@ const orderSlice = createSlice({
         if (index !== -1) state.orders[index] = action.payload;
       })
       .addCase(updateOrderStatus.rejected, (state, action) => {
+        state.isLoading = false;
+        state.error = action.payload as string;
+      })
+      .addCase(fetchOrderById.pending, (state) => {
+        state.isLoading = true;
+        state.error = null;
+        state.currentOrder = null;
+      })
+      .addCase(fetchOrderById.fulfilled, (state, action) => {
+        state.isLoading = false;
+        state.currentOrder = action.payload;
+      })
+      .addCase(fetchOrderById.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.payload as string;
       });

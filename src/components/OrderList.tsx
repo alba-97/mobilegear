@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { Order } from "../store/slices/orderSlice";
 import { FaSort, FaSortUp, FaSortDown } from "react-icons/fa";
 
@@ -79,7 +80,12 @@ const OrderList: React.FC<OrderListProps> = ({
                 data-test="order-number-short"
                 className="py-3 px-4 font-body text-sm text-[#F0EEFF]"
               >
-                #{order.id}
+                <Link
+                  href={`/admin/orders/${order.id}`}
+                  className="hover:text-[#FF4500] transition-colors"
+                >
+                  #{order.id}
+                </Link>
               </td>
               <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">
                 {new Date(order.createdAt).toLocaleDateString()}
