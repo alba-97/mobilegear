@@ -46,7 +46,7 @@ const CheckoutForm: React.FC = () => {
     <form data-test="checkout-form" onSubmit={handleSubmit}>
       <div data-test="payment-element">
         <p className="text-sm text-[#7A7A8C] font-body mb-4">
-          Offline demo checkout — no card is charged. Any test number works.
+          Offline demo checkout - no card is charged. Any test number works.
         </p>
         <label htmlFor="mock-card" className="block text-sm font-medium text-[#9B9BAD] mb-1.5">
           Card number
