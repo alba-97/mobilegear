@@ -84,7 +84,3 @@ Note: `npm run start` does not work with `output: "standalone"` - serve the stan
 - **Recently viewed**: localStorage-backed tray with a home section.
 
 Demo logins: `admin@test.com / admin123`, `user@test.com / user123`.
-
-## Determinism
-
-Seed uses fixed users, 36 products, and 5 fixed orders - no `Math.random`, no clock-dependent fixtures. Same seed → same catalog, same dashboard.
