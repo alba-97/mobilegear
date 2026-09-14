@@ -10,9 +10,13 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "test": "vitest",
+    "test:unit": "vitest run",
+    "test:e2e": "cypress open",
+    "test:e2e:run": "cypress run",
     "seed": "node scripts/seed.mjs",
     "seed:docker": "node scripts/seed.mjs /app/data/mobilegear.db",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p cypress/tsconfig.json"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
@@ -23,27 +27,37 @@
     "formik": "^2.4.9",
     "framer-motion": "^12.6.3",
     "jose": "^5.9.6",
-    "next": "^14.2.5",
+    "next": "^16.3.4",
     "postcss": "^8.5.28",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
     "react-icons": "^5.7.0",
-    "react-multi-carousel": "^2.8.6",
+    "react-multi-carousel": "^2.8.5",
     "react-redux": "^9.3.0",
     "tailwindcss": "^3.4.19",
     "yup": "^1.7.1"
   },
   "devDependencies": {
+    "@cypress/code-coverage": "^4.0.3",
     "@eslint/js": "^9.39.1",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.7",
     "@types/node": "^22.7.0",
-    "@types/react": "^18.3.3",
-    "@types/react-dom": "^18.3.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "cypress": "^16.0.0",
     "eslint": "^9.39.2",
     "eslint-plugin-react-hooks": "^5.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",
     "globals": "^17.12.0",
+    "jsdom": "^30.0.1",
     "prettier": "^3.9.6",
     "typescript": "^5.5.3",
-    "typescript-eslint": "^8.70.0"
+    "typescript-eslint": "^8.70.0",
+    "vitest": "^5.0.0"
+  },
+  "overrides": {
+    "postcss": "^8.5.28"
   }
 }

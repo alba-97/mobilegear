@@ -1,0 +1,20 @@
+{
+  "reviews": [
+    {
+      "id": 1,
+      "productId": 1,
+      "userId": 2,
+      "author": "Regular U.",
+      "rating": 5,
+      "title": "Battery for days",
+      "body": "Charges fast and the screen is superb outdoors.",
+      "createdAt": "2026-01-28T10:00:00.000Z",
+      "updatedAt": "2026-01-28T10:00:00.000Z"
+    }
+  ],
+  "summary": {
+    "avg": 5,
+    "count": 1,
+    "breakdown": { "1": 0, "2": 0, "3": 0, "4": 0, "5": 1 }
+  }
+}
