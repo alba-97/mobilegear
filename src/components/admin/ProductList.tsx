@@ -90,8 +90,10 @@ const ProductList: React.FC<ProductListProps> = ({
               </td>
               <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">
                 {product.stock}
-                {(product.variants?.length ?? 0) > 1 && (
-                  <span className="ml-1 text-[#7A7A8C]">· {product.variants?.length} variants</span>
+                {(product.variantCount ?? product.variants?.length ?? 0) > 1 && (
+                  <span className="ml-1 text-[#7A7A8C]">
+                    · {product.variantCount ?? product.variants?.length} variants
+                  </span>
                 )}
               </td>
               <td className="py-3 px-4">

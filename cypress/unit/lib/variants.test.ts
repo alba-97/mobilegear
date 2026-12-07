@@ -81,6 +81,7 @@ describe("variant migration and backfill", () => {
       img: "/new.jpg",
     });
     expect(product.variants).toHaveLength(1);
+    expect(product.variantCount).toBe(1);
     expect(product.defaultVariantId).toBe(product.variants[0].id);
     expect(product.variants[0]).toMatchObject({ name: "Default", price: 500, stock: 12 });
   });
@@ -212,6 +213,7 @@ describe("aggregate recompute", () => {
     expect(updated.name).toBe("Renamed Phone");
     expect(after).toEqual(before);
     expect(updated.stock).toBe(15);
+    expect(updated.variantCount).toBe(2);
   });
 
   it("rejects legacy price or stock changes for a multi-variant product", () => {

@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { isAxiosError } from "axios";
 import { Product, ProductFilters, PaginationData } from "../../interfaces/product";
 import { productService } from "../../services/product.service";
 
@@ -45,8 +46,19 @@ export const createProduct = createAsyncThunk(
 
 export const updateProduct = createAsyncThunk(
   "products/updateProduct",
-  async ({ id, product }: { id: number; product: Partial<Omit<Product, "id">> }) =>
-    productService.update(id, product),
+  async (
+    { id, product }: { id: number; product: Partial<Omit<Product, "id">> },
+    { rejectWithValue },
+  ) => {
+    try {
+      return await productService.update(id, product);
+    } catch (error: unknown) {
+      if (isAxiosError(error)) {
+        return rejectWithValue(error.response?.data?.message || "Failed to update product");
+      }
+      return rejectWithValue("Failed to update product");
+    }
+  },
 );
 
 export const deleteProduct = createAsyncThunk("products/deleteProduct", async (id: number) =>
@@ -62,6 +74,9 @@ const productSlice = createSlice({
         ...state.filters,
         ...action.payload,
       };
+    },
+    clearProductError: (state) => {
+      state.error = null;
     },
   },
   extraReducers: (builder) => {
@@ -118,7 +133,8 @@ const productSlice = createSlice({
       })
       .addCase(updateProduct.rejected, (state, action) => {
         state.loading = false;
-        state.error = action.error.message || "Failed to update product";
+        state.error =
+          (action.payload as string) || action.error.message || "Failed to update product";
       });
     builder
       .addCase(deleteProduct.pending, (state) => {
@@ -138,5 +154,5 @@ const productSlice = createSlice({
 });
 
 export type { Product };
-export const { updateFilters } = productSlice.actions;
+export const { updateFilters, clearProductError } = productSlice.actions;
 export default productSlice.reducer;

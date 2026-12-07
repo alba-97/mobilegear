@@ -23,6 +23,8 @@ export interface Product {
   stock: number;
   variants?: ProductVariant[];
   defaultVariantId?: number | null;
+  /** Total variants including retired ones; public `variants` is active-only. */
+  variantCount?: number;
 }
 
 export interface ProductFilters {

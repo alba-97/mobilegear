@@ -21,6 +21,7 @@ export interface ProductJson {
   updatedAt: string;
   variants: VariantJson[];
   defaultVariantId: number | null;
+  variantCount: number;
 }
 
 interface ProductRow {
@@ -38,8 +39,9 @@ interface ProductRow {
 const VALID_SORT_FIELDS = ["id", "name", "price", "category", "stock", "createdAt"] as const;
 
 function toJson(row: ProductRow): ProductJson {
-  const variants = listVariants(row.id, { activeOnly: true });
-  const fallback = defaultVariant(row.id);
+  const allVariants = listVariants(row.id);
+  const variants = allVariants.filter((variant) => variant.active);
+  const fallback = variants[0] ?? allVariants[0] ?? null;
   return {
     id: row.id,
     name: row.name,
@@ -52,6 +54,7 @@ function toJson(row: ProductRow): ProductJson {
     updatedAt: row.updated_at,
     variants,
     defaultVariantId: variants[0]?.id ?? null,
+    variantCount: allVariants.length,
   };
 }
 
