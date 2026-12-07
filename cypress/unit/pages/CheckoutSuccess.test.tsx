@@ -228,7 +228,22 @@ describe("CheckoutSuccess", () => {
     mockedOrderService.getGuestOrder.mockResolvedValue({
       id: 7,
       userId: null,
-      items: [{ productId: 1, quantity: 2, price: 19.99 }],
+      items: [
+        {
+          productId: 1,
+          quantity: 2,
+          price: 19.99,
+          Product: {
+            id: 1,
+            name: "Phone",
+            description: "A smartphone",
+            price: 19.99,
+            category: "smartphones",
+            stock: 10,
+            img: "/img.jpg",
+          },
+        },
+      ],
       total: 39.98,
       paymentIntentId: "pi_123",
       status: "completed",
@@ -248,7 +263,29 @@ describe("CheckoutSuccess", () => {
     expect(await screen.findByTestId("guest-confirmation")).toBeInTheDocument();
     expect(screen.getByTestId("guest-order-email")).toHaveTextContent("guest@example.com");
     expect(screen.getByTestId("guest-order-total")).toHaveTextContent("$39.98");
+    expect(screen.getByText(/Phone × 2/)).toBeInTheDocument();
+    expect(screen.getByTestId("guest-save-link")).toHaveTextContent(
+      "Save this link — it's the only way to view this order.",
+    );
     expect(mockedOrderService.getGuestOrder).toHaveBeenCalledWith(7, "tok_123");
+  });
+
+  it("shows the invalid-link card for an order URL without a token", async () => {
+    setSearch("?order=9");
+
+    render(
+      <Provider store={createStore()}>
+        <>
+          <CheckoutSuccess />
+        </>
+      </Provider>,
+    );
+
+    expect(await screen.findByTestId("guest-link-error")).toHaveTextContent(
+      "Order not found or link expired",
+    );
+    expect(screen.queryByTestId("payment-error")).toBeNull();
+    expect(mockedOrderService.getGuestOrder).not.toHaveBeenCalled();
   });
 
   it("shows a link error for an invalid guest token", async () => {

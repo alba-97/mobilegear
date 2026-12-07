@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { quoteDiscount } from "@/lib/coupons";
 import { ShopError } from "@/lib/orders";
-import { currentSession } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
-  const session = await currentSession();
-  if (!session) return NextResponse.json({ message: "No token provided" }, { status: 401 });
   const body = (await request.json().catch(() => null)) as {
     code?: string;
     subtotal?: number;

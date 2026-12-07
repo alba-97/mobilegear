@@ -7,6 +7,7 @@ export interface OrderItem {
   quantity: number;
   price: number;
   product?: Product;
+  Product?: Product;
 }
 
 export interface OrderEvent {

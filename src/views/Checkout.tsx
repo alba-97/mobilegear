@@ -36,7 +36,10 @@ const Checkout: React.FC = () => {
     shippingMethod,
     guestEmail = "",
   } = useSelector((state: RootState) => state.checkout);
-  const guestEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim());
+  const guestEmailValid =
+    guestEmail.trim().length > 0 &&
+    guestEmail.trim().length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim());
   const shippingCost =
     coupon?.kind === "freeship"
       ? 0
@@ -77,6 +80,7 @@ const Checkout: React.FC = () => {
       dispatch(setShippingAddress(address));
     },
   });
+  const emailHasError = formik.touched.email && !!formik.errors.email;
 
   if (isLoading) {
     return (
@@ -122,11 +126,22 @@ const Checkout: React.FC = () => {
                   value={formik.values.email}
                   onChange={formik.handleChange}
                   onBlur={formik.handleBlur}
-                  className={inputClass}
+                  aria-invalid={emailHasError}
+                  aria-describedby={emailHasError ? "guest-email-error" : undefined}
+                  aria-required="true"
+                  autoComplete="email"
+                  className={`${inputClass} ${
+                    emailHasError ? "border-red-500 focus:border-red-500 focus:ring-red-500" : ""
+                  }`}
                   placeholder="you@example.com"
                 />
-                {formik.touched.email && formik.errors.email && (
-                  <p data-test="guest-email-error" className={errorClass}>
+                {emailHasError && (
+                  <p
+                    id="guest-email-error"
+                    data-test="guest-email-error"
+                    role="alert"
+                    className={errorClass}
+                  >
                     {formik.errors.email}
                   </p>
                 )}

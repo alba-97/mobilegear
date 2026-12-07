@@ -206,4 +206,47 @@ describe("createOrder guest buyer", () => {
     };
     expect(after.count).toBe(before.count);
   });
+
+  it("lists guest orders for admin queries but not user-scoped ones", () => {
+    const productId = makeProduct(10, 20);
+    const created = ordersModule.createOrder(
+      { userId: null, guestEmail: "guest@example.com" },
+      input(productId, 1, 10),
+    );
+
+    const adminList = ordersModule.listOrders({});
+    expect(adminList.orders.some((order) => order.id === created.id)).toBe(true);
+    expect(adminList.orders.find((order) => order.id === created.id)?.guestEmail).toBe(
+      "guest@example.com",
+    );
+
+    const userList = ordersModule.listOrders({ userId });
+    expect(userList.orders.some((order) => order.id === created.id)).toBe(false);
+  });
+
+  it("updates guest order status without a notification and without crashing", () => {
+    const productId = makeProduct(10, 20);
+    const created = ordersModule.createOrder(
+      { userId: null, guestEmail: "guest@example.com" },
+      input(productId, 1, 10),
+    );
+    const before = dbModule
+      .getDb()
+      .prepare("SELECT COUNT(*) AS count FROM notifications")
+      .get() as {
+      count: number;
+    };
+
+    const updated = ordersModule.updateOrderStatus(created.id, "shipped", "Left warehouse");
+
+    expect(updated?.status).toBe("shipped");
+    expect(updated?.trackingRef).toBeTruthy();
+    expect(ordersModule.listOrderEvents(created.id).map((event) => event.status)).toContain(
+      "shipped",
+    );
+    const after = dbModule.getDb().prepare("SELECT COUNT(*) AS count FROM notifications").get() as {
+      count: number;
+    };
+    expect(after.count).toBe(before.count);
+  });
 });

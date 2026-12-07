@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   if (session.role !== "admin") {
     return NextResponse.json({ message: "Access denied. Admin rights required." }, { status: 403 });
   }
-  const query = parseOrderQuery(request.nextUrl.searchParams, session.id);
+  const query = parseOrderQuery(request.nextUrl.searchParams);
   return NextResponse.json(listOrders(query));
 }
 

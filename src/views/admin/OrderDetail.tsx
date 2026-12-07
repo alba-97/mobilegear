@@ -74,20 +74,22 @@ const AdminOrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
       </Link>
 
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mt-4 mb-6">
-        <div>
+        <div className="min-w-0">
           <h1
             data-test="admin-order-heading"
             className="font-display font-bold text-[#F0EEFF] text-2xl"
           >
             Order #{order.id}
           </h1>
-          <p className="text-[#7A7A8C] font-body text-sm mt-1">
+          <p className="text-[#7A7A8C] font-body text-sm mt-1 break-words">
             {order.userId ? (
               `Customer #${order.userId}`
             ) : (
               <>
                 <span data-test="guest-badge">Guest</span> ·{" "}
-                <span data-test="guest-email">{order.guestEmail}</span>
+                <span data-test="guest-email" className="break-all">
+                  {order.guestEmail}
+                </span>
               </>
             )}{" "}
             · {new Date(order.createdAt).toLocaleString()}

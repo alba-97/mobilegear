@@ -30,7 +30,7 @@ const CheckoutSuccess: React.FC = () => {
   } = useSelector((state: RootState) => state.checkout);
   const orderParam = searchParams.get("order");
   const tokenParam = searchParams.get("token");
-  const isGuestLink = Boolean(orderParam && tokenParam);
+  const isOrderLink = orderParam !== null || tokenParam !== null;
   const discountedTotal =
     Math.round(
       (totalPrice -
@@ -40,16 +40,20 @@ const CheckoutSuccess: React.FC = () => {
     ) / 100;
 
   useEffect(() => {
-    if (!isGuestLink) return;
+    if (!isOrderLink) return;
+    if (!orderParam || !tokenParam) {
+      setGuestError(true);
+      return;
+    }
     setGuestError(false);
     orderService
-      .getGuestOrder(Number(orderParam), tokenParam as string)
+      .getGuestOrder(Number(orderParam), tokenParam)
       .then((order) => setGuestOrder(order))
       .catch(() => setGuestError(true));
-  }, [isGuestLink, orderParam, tokenParam]);
+  }, [isOrderLink, orderParam, tokenParam]);
 
   useEffect(() => {
-    if (isGuestLink || orderCreatedRef.current) return;
+    if (isOrderLink || orderCreatedRef.current) return;
     const createOrderFromPayment = async () => {
       try {
         const paymentIntentId = searchParams.get("payment_intent");
@@ -117,12 +121,12 @@ const CheckoutSuccess: React.FC = () => {
     shippingMethod,
     guestEmail,
     user,
-    isGuestLink,
+    isOrderLink,
     searchParams,
     discountedTotal,
   ]);
 
-  if (isGuestLink) {
+  if (isOrderLink) {
     if (guestError) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-[#09090F]">
@@ -162,17 +166,21 @@ const CheckoutSuccess: React.FC = () => {
             ${guestOrder.total.toFixed(2)}
           </p>
           {guestOrder.guestEmail && (
-            <p data-test="guest-order-email" className="text-[#9B9BAD] mb-6">
-              Confirmation for {guestOrder.guestEmail}
+            <p data-test="guest-order-email" className="text-[#9B9BAD] mb-2 break-all">
+              Order for {guestOrder.guestEmail}
             </p>
           )}
+          <p data-test="guest-save-link" className="text-sm text-[#7A7A8C] mb-6">
+            Save this link — it&apos;s the only way to view this order.
+          </p>
           <div className="divide-y divide-[#252535] mb-6">
             {guestOrder.items?.map((item, index) => (
               <div key={index} className="flex justify-between py-2 text-sm text-[#9B9BAD]">
-                <span>
-                  {item.product?.name || `Product #${item.productId}`} × {item.quantity}
+                <span className="min-w-0 break-words">
+                  {item.Product?.name || item.product?.name || `Product #${item.productId}`} ×{" "}
+                  {item.quantity}
                 </span>
-                <span>${(item.price * item.quantity).toFixed(2)}</span>
+                <span className="shrink-0 pl-3">${(item.price * item.quantity).toFixed(2)}</span>
               </div>
             ))}
           </div>

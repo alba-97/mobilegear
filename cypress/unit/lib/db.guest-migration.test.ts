@@ -112,6 +112,19 @@ describe("orders guest checkout migration", () => {
     const userIdColumn = columns.find((column) => column.name === "user_id");
     expect(userIdColumn?.notnull).toBe(0);
     expect(columns.some((column) => column.name === "guest_email")).toBe(true);
+    for (const column of [
+      "coupon_code",
+      "discount",
+      "tracking_ref",
+      "shipping_method",
+      "shipping_cost",
+      "guest_email",
+    ]) {
+      expect(columns.some((entry) => entry.name === column)).toBe(true);
+    }
+    expect((db.prepare("PRAGMA foreign_keys").get() as { foreign_keys: number }).foreign_keys).toBe(
+      1,
+    );
 
     const order = db.prepare("SELECT * FROM orders WHERE id = 1").get() as {
       id: number;

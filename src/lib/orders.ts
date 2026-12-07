@@ -428,6 +428,8 @@ export function listOrders(query: OrderQuery): {
 }
 
 export function getOrderForUser(orderId: number, userId: number): OrderJson | null {
+  // Retained deliberately as the user-scoped read accessor (spec R1/R8); the
+  // token-aware GET /api/orders/[id] route uses getOrderById instead.
   const db = getDb();
   const row = db
     .prepare("SELECT * FROM orders WHERE id = ? AND user_id = ?")

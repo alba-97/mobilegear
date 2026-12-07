@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
@@ -39,11 +39,18 @@ const mockUser: User = {
   role: "user",
 };
 
-const createStore = (user: User | null = null) =>
+const createStore = (
+  user: User | null = null,
+  { items = [cartItem], guestEmail = "" }: { items?: CartItem[]; guestEmail?: string } = {},
+) =>
   configureStore({
     reducer: { cart: cartReducer, auth: authReducer, checkout: checkoutReducer },
     preloadedState: {
-      cart: { items: [cartItem], totalItems: 1, totalPrice: 999 },
+      cart: {
+        items,
+        totalItems: items.reduce((sum, item) => sum + item.quantity, 0),
+        totalPrice: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+      },
       auth: { user, isAuthenticated: !!user, isLoading: false, error: null },
       checkout: {
         isLoading: false,
@@ -52,15 +59,18 @@ const createStore = (user: User | null = null) =>
         shippingAddress: null,
         coupon: null,
         shippingMethod: "standard",
-        guestEmail: "",
+        guestEmail,
         success: false,
       },
     },
   });
 
-const renderWith = (user: User | null = null) =>
+const renderWith = (
+  user: User | null = null,
+  options?: { items?: CartItem[]; guestEmail?: string },
+) =>
   render(
-    <Provider store={createStore(user)}>
+    <Provider store={createStore(user, options)}>
       <Checkout />
     </Provider>,
   );
@@ -86,6 +96,12 @@ describe("Checkout", () => {
     await screen.findByTestId("guest-email-input");
     fireEvent.click(screen.getByTestId("save-address"));
     expect(await screen.findByTestId("guest-email-error")).toHaveTextContent("Email is required");
+    expect(screen.getByTestId("guest-email-input")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("guest-email-input")).toHaveAttribute(
+      "aria-describedby",
+      "guest-email-error",
+    );
+    expect(screen.getByTestId("guest-email-error")).toHaveAttribute("role", "alert");
   });
 
   it("blocks an invalid email with a clear message", async () => {
@@ -102,5 +118,25 @@ describe("Checkout", () => {
     renderWith(mockUser);
     await screen.findByTestId("checkout-heading");
     expect(screen.queryByTestId("guest-email-input")).toBeNull();
+  });
+
+  it("shows the hint and no payment card for a guest without a stored email", async () => {
+    renderWith();
+    await screen.findByTestId("checkout-heading");
+    expect(screen.getByTestId("guest-email-hint")).toBeInTheDocument();
+    expect(screen.queryByTestId("checkout-form")).toBeNull();
+  });
+
+  it("keeps payment hidden for an email longer than 254 characters", async () => {
+    const longEmail = `${"a".repeat(250)}@example.com`;
+    renderWith(null, { guestEmail: longEmail });
+    await screen.findByTestId("checkout-heading");
+    expect(screen.getByTestId("guest-email-hint")).toBeInTheDocument();
+    expect(screen.queryByTestId("checkout-form")).toBeNull();
+  });
+
+  it("redirects an empty cart to the public cart page", async () => {
+    renderWith(null, { items: [] });
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/cart"));
   });
 });
