@@ -46,7 +46,8 @@ const isValidLine = (value: unknown): value is CartItem => {
     Number.isInteger(value.stock) &&
     value.stock >= 0 &&
     typeof value.quantity === "number" &&
-    Number.isFinite(value.quantity)
+    Number.isFinite(value.quantity) &&
+    value.quantity >= 1
   );
 };
 

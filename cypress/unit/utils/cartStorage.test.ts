@@ -114,6 +114,15 @@ describe("cartStorage", () => {
     expect(items[0].quantity).toBe(2);
   });
 
+  it("drops entries with zero or negative quantities", () => {
+    writeEnvelope({
+      version: CART_STORAGE_VERSION,
+      items: [makeItem({ id: 1, quantity: 0 }), makeItem({ id: 2, quantity: -1 })],
+    });
+
+    expect(loadCart()).toEqual([]);
+  });
+
   it("keeps the first entry for a duplicate id", () => {
     writeEnvelope({
       version: CART_STORAGE_VERSION,

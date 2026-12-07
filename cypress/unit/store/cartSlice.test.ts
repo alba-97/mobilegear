@@ -5,6 +5,7 @@ import cartReducer, {
   updateQuantity,
   clearCart,
   dismissCartNotice,
+  rehydrateCart,
   CartItem,
 } from "@/store/slices/cartSlice";
 import { Product } from "@/interfaces/product";
@@ -29,7 +30,15 @@ const mockProduct2: Product = {
   stock: 50,
 };
 
-const emptyState = { items: [], totalItems: 0, totalPrice: 0, notice: null };
+const emptyState = {
+  items: [],
+  totalItems: 0,
+  totalPrice: 0,
+  notice: null,
+  rehydrating: false,
+  removedDuringRehydrate: [],
+  clearedDuringRehydrate: false,
+};
 
 describe("cartSlice", () => {
   it("returns the initial state", () => {
@@ -176,6 +185,22 @@ describe("cartSlice", () => {
       expect(state.totalItems).toBe(2);
       expect(state.totalPrice).toBeCloseTo(40);
     });
+
+    it("floors a fractional stock cap in addToCart and updateQuantity", () => {
+      const product = { ...mockProduct, stock: 3.5 };
+
+      let state = cartReducer(emptyState, addToCart(product));
+      expect(state.items[0].stock).toBe(3);
+      expect(state.items[0].quantity).toBe(1);
+
+      state = cartReducer(state, addToCart(product));
+      expect(state.items[0].quantity).toBe(2);
+
+      state = cartReducer(state, updateQuantity({ id: 1, quantity: 99 }));
+      expect(state.items[0].stock).toBe(3);
+      expect(state.items[0].quantity).toBe(3);
+      expect(state.totalItems).toBe(3);
+    });
   });
 
   describe("updateQuantity stock capping", () => {
@@ -230,6 +255,29 @@ describe("cartSlice", () => {
       );
 
       expect(state.notice).toBeNull();
+    });
+  });
+
+  describe("rehydration status", () => {
+    it("is true while pending and false once fulfilled", () => {
+      const pending = cartReducer(emptyState, rehydrateCart.pending("request-1", undefined));
+      expect(pending.rehydrating).toBe(true);
+
+      const fulfilled = cartReducer(
+        pending,
+        rehydrateCart.fulfilled({ items: [], dropped: [] }, "request-1", undefined),
+      );
+      expect(fulfilled.rehydrating).toBe(false);
+    });
+
+    it("is false when the thunk is rejected", () => {
+      const pending = cartReducer(emptyState, rehydrateCart.pending("request-1", undefined));
+      const rejected = cartReducer(
+        pending,
+        rehydrateCart.rejected(new Error("aborted"), "request-1", undefined),
+      );
+
+      expect(rejected.rehydrating).toBe(false);
     });
   });
 });

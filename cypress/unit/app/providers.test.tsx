@@ -1,5 +1,5 @@
 import { render, screen, waitFor, act } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useSelector } from "react-redux";
 import ReduxProviders from "@/app/providers";
 import { store } from "@/store";
@@ -41,6 +41,15 @@ const CartProbe = () => {
 const writeEnvelope = (value: unknown) =>
   window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(value));
 
+const createDeferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+
+  return { promise, resolve };
+};
+
 describe("ReduxProviders", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -48,57 +57,107 @@ describe("ReduxProviders", () => {
     store.dispatch(clearCart());
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("rehydrates the stored cart after mount", async () => {
     writeEnvelope({ version: 1, items: [storedItem] });
     mockedService.getById.mockResolvedValue(freshProduct);
 
-    render(
+    const view = render(
       <ReduxProviders>
         <CartProbe />
       </ReduxProviders>,
     );
 
-    expect(await screen.findByText("Fresh Case")).toBeInTheDocument();
-    expect(store.getState().cart.items).toHaveLength(1);
-    await waitFor(() => {
-      const envelope = JSON.parse(window.localStorage.getItem(CART_STORAGE_KEY) as string) as {
-        items: CartItem[];
-      };
-      expect(envelope.items[0].name).toBe("Fresh Case");
-    });
+    try {
+      expect(await screen.findByText("Fresh Case")).toBeInTheDocument();
+      expect(store.getState().cart.items).toHaveLength(1);
+      await waitFor(() => {
+        const envelope = JSON.parse(window.localStorage.getItem(CART_STORAGE_KEY) as string) as {
+          items: CartItem[];
+        };
+        expect(envelope.items[0].name).toBe("Fresh Case");
+      });
+    } finally {
+      view.unmount();
+    }
   });
 
   it("ignores a corrupt payload without crashing", async () => {
     window.localStorage.setItem(CART_STORAGE_KEY, "{");
 
-    render(
+    const view = render(
       <ReduxProviders>
         <CartProbe />
       </ReduxProviders>,
     );
 
-    expect(screen.getByTestId("cart-probe")).toHaveTextContent("empty");
-    expect(window.localStorage.getItem(CART_STORAGE_KEY)).toBeNull();
-    expect(mockedService.getById).not.toHaveBeenCalled();
+    try {
+      expect(screen.getByTestId("cart-probe")).toHaveTextContent("empty");
+      expect(window.localStorage.getItem(CART_STORAGE_KEY)).toBeNull();
+      expect(mockedService.getById).not.toHaveBeenCalled();
+    } finally {
+      view.unmount();
+    }
   });
 
   it("persists cart changes when there is no stored cart", async () => {
-    render(
+    const view = render(
       <ReduxProviders>
         <CartProbe />
       </ReduxProviders>,
     );
 
-    act(() => {
-      store.dispatch(addToCart(freshProduct));
-    });
+    try {
+      act(() => {
+        store.dispatch(addToCart(freshProduct));
+      });
 
-    expect(await screen.findByText("Fresh Case")).toBeInTheDocument();
-    await waitFor(() => {
-      const envelope = JSON.parse(window.localStorage.getItem(CART_STORAGE_KEY) as string) as {
-        items: CartItem[];
-      };
-      expect(envelope.items).toHaveLength(1);
-    });
+      expect(await screen.findByText("Fresh Case")).toBeInTheDocument();
+      await waitFor(() => {
+        const envelope = JSON.parse(window.localStorage.getItem(CART_STORAGE_KEY) as string) as {
+          items: CartItem[];
+        };
+        expect(envelope.items).toHaveLength(1);
+      });
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it("does not clobber the stored cart before rehydration settles", async () => {
+    const seeded = JSON.stringify({ version: 1, items: [storedItem] });
+    window.localStorage.setItem(CART_STORAGE_KEY, seeded);
+    const deferred = createDeferred<Product>();
+    mockedService.getById.mockReturnValueOnce(deferred.promise);
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+    const removeItemSpy = vi.spyOn(Storage.prototype, "removeItem");
+
+    const view = render(
+      <ReduxProviders>
+        <CartProbe />
+      </ReduxProviders>,
+    );
+
+    try {
+      expect(window.localStorage.getItem(CART_STORAGE_KEY)).toBe(seeded);
+      expect(setItemSpy).not.toHaveBeenCalled();
+      expect(removeItemSpy).not.toHaveBeenCalled();
+
+      deferred.resolve(freshProduct);
+
+      expect(await screen.findByText("Fresh Case")).toBeInTheDocument();
+      await waitFor(() => {
+        const envelope = JSON.parse(window.localStorage.getItem(CART_STORAGE_KEY) as string) as {
+          items: CartItem[];
+        };
+        expect(envelope.items[0].name).toBe("Fresh Case");
+      });
+      expect(setItemSpy).toHaveBeenCalled();
+    } finally {
+      view.unmount();
+    }
   });
 });

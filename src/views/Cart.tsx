@@ -11,11 +11,14 @@ import {
   clearCart,
   dismissCartNotice,
 } from "../store/slices/cartSlice";
+import Spinner from "../components/Spinner";
 
 const Cart: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
-  const { items, totalItems, totalPrice, notice } = useSelector((state: RootState) => state.cart);
+  const { items, totalItems, totalPrice, notice, rehydrating } = useSelector(
+    (state: RootState) => state.cart,
+  );
   const { user } = useSelector((state: RootState) => state.auth);
 
   const handleRemoveItem = (productId: number) => {
@@ -40,22 +43,29 @@ const Cart: React.FC = () => {
       </h1>
 
       {notice && (
-        <div
-          data-test="cart-notice"
-          className="flex items-center justify-between gap-4 bg-[#13131C] border border-amber-400/30 text-amber-300 rounded-lg px-4 py-3 mb-6"
-        >
-          <p className="text-sm">{notice}</p>
+        <div className="flex items-start justify-between gap-4 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-lg px-4 py-3 mb-6">
+          <p
+            data-test="cart-notice"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="text-sm"
+          >
+            {notice}
+          </p>
           <button
             data-test="dismiss-cart-notice"
             onClick={() => dispatch(dismissCartNotice())}
-            className="text-xs font-semibold uppercase tracking-wide text-[#FF4500] hover:text-[#FF6B47]"
+            className="shrink-0 rounded px-3 py-2 -my-1 text-xs font-semibold uppercase tracking-wide text-[#FF4500] hover:text-[#FF6B47]"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {items.length === 0 ? (
+      {rehydrating && items.length === 0 ? (
+        <Spinner />
+      ) : items.length === 0 ? (
         <div className="text-center">
           <p data-test="empty-cart" className="text-xl text-[#7A7A8C] mb-4">
             Your cart is empty
@@ -90,16 +100,29 @@ const Cart: React.FC = () => {
                   <p data-test="product-price" className="text-[#7A7A8C]">
                     ${item.price.toFixed(2)}
                   </p>
-                  {item.quantity >= item.stock && (
-                    <p data-test="stock-cap-message" className="text-xs text-amber-400 mt-1">
+                  {item.stock <= 0 ? (
+                    <p
+                      id={`stock-cap-${item.id}`}
+                      data-test="stock-cap-message"
+                      className="text-xs text-amber-400 mt-1"
+                    >
+                      Out of stock
+                    </p>
+                  ) : item.quantity >= item.stock ? (
+                    <p
+                      id={`stock-cap-${item.id}`}
+                      data-test="stock-cap-message"
+                      className="text-xs text-amber-400 mt-1"
+                    >
                       Max stock reached ({item.stock} available)
                     </p>
-                  )}
+                  ) : null}
                 </div>
 
                 <div className="flex items-center space-x-4">
                   <button
                     data-test={`quantity-decrement`}
+                    aria-label={`Decrease quantity of ${item.name}`}
                     onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}
                     className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors"
                   >
@@ -108,6 +131,10 @@ const Cart: React.FC = () => {
                   <span data-test="cart-item-qty">{item.quantity}</span>
                   <button
                     data-test={`quantity-increment`}
+                    aria-label={`Increase quantity of ${item.name}`}
+                    aria-describedby={
+                      item.quantity >= item.stock ? `stock-cap-${item.id}` : undefined
+                    }
                     onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
                     disabled={item.quantity >= item.stock}
                     className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-[#252535]"

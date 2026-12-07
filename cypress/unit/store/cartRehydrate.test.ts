@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { configureStore } from "@reduxjs/toolkit";
 import cartReducer, {
   addToCart,
+  clearCart,
   dismissCartNotice,
+  removeFromCart,
   rehydrateCart,
   CartItem,
 } from "@/store/slices/cartSlice";
@@ -45,6 +47,17 @@ const axiosError = (status: number) =>
     isAxiosError: true,
     response: { status },
   });
+
+const createDeferred = <T>() => {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+
+  return { promise, resolve, reject };
+};
 
 describe("cart rehydration", () => {
   beforeEach(() => {
@@ -140,6 +153,9 @@ describe("cart rehydration", () => {
       totalItems: 0,
       totalPrice: 0,
       notice: null,
+      rehydrating: false,
+      removedDuringRehydrate: [],
+      clearedDuringRehydrate: false,
     });
   });
 
@@ -182,6 +198,76 @@ describe("cart rehydration", () => {
 
     expect(store.getState().cart.items[0].stock).toBe(3);
     expect(store.getState().cart.items[0].quantity).toBe(3);
+  });
+
+  it("floors a fractional server stock", async () => {
+    mockedService.getById.mockResolvedValueOnce(makeProduct({ stock: 3.5 }));
+    const store = createStore();
+
+    await store.dispatch(rehydrateCart([makeLine({ quantity: 5 })]));
+
+    expect(store.getState().cart.items[0].stock).toBe(3);
+    expect(store.getState().cart.items[0].quantity).toBe(3);
+    expect(store.getState().cart.totalItems).toBe(3);
+  });
+
+  it("does not resurrect the cart when clearCart happens while rehydrating", async () => {
+    const deferred = createDeferred<Product>();
+    mockedService.getById.mockReturnValueOnce(deferred.promise);
+    const store = createStore();
+
+    const request = store.dispatch(rehydrateCart([makeLine({ quantity: 2 })]));
+    expect(store.getState().cart.rehydrating).toBe(true);
+
+    store.dispatch(clearCart());
+    deferred.resolve(makeProduct({ stock: 5 }));
+    await request;
+
+    const { items, totalItems, totalPrice, rehydrating } = store.getState().cart;
+    expect(items).toHaveLength(0);
+    expect(totalItems).toBe(0);
+    expect(totalPrice).toBe(0);
+    expect(rehydrating).toBe(false);
+  });
+
+  it("does not resurrect a line removed while rehydrating", async () => {
+    const first = createDeferred<Product>();
+    const second = createDeferred<Product>();
+    mockedService.getById.mockImplementation((id) => (id === 1 ? first.promise : second.promise));
+    const store = createStore();
+    store.dispatch(addToCart({ ...makeProduct({ id: 1 }), stock: 5 }));
+
+    const request = store.dispatch(
+      rehydrateCart([makeLine({ id: 1 }), makeLine({ id: 2, quantity: 1 })]),
+    );
+    store.dispatch(removeFromCart(1));
+
+    first.resolve(makeProduct({ id: 1, stock: 5 }));
+    second.resolve(makeProduct({ id: 2, stock: 5 }));
+    await request;
+
+    const { items } = store.getState().cart;
+    expect(items.find((item) => item.id === 1)).toBeUndefined();
+    expect(items.find((item) => item.id === 2)).toBeDefined();
+  });
+
+  it("never produces negative totals from zero or negative stored quantities", async () => {
+    window.localStorage.setItem(
+      "mobilegear.cart.v1",
+      JSON.stringify({
+        version: 1,
+        items: [makeLine({ id: 1, quantity: -1 }), makeLine({ id: 2, quantity: 0 })],
+      }),
+    );
+    const store = createStore();
+
+    await store.dispatch(rehydrateCart());
+
+    const { items, totalItems, totalPrice } = store.getState().cart;
+    expect(mockedService.getById).not.toHaveBeenCalled();
+    expect(items).toHaveLength(0);
+    expect(totalItems).toBeGreaterThanOrEqual(0);
+    expect(totalPrice).toBeGreaterThanOrEqual(0);
   });
 
   it("includes the count and every dropped name and reason in the notice", async () => {

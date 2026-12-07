@@ -13,6 +13,9 @@ export interface CartState {
   totalItems: number;
   totalPrice: number;
   notice?: string | null;
+  rehydrating?: boolean;
+  removedDuringRehydrate?: number[];
+  clearedDuringRehydrate?: boolean;
 }
 
 export type CartDropReason = "missing" | "out-of-stock";
@@ -33,6 +36,9 @@ const initialState: CartState = {
   totalItems: 0,
   totalPrice: 0,
   notice: null,
+  rehydrating: false,
+  removedDuringRehydrate: [],
+  clearedDuringRehydrate: false,
 };
 
 const recomputeTotals = (state: CartState): void => {
@@ -58,15 +64,21 @@ export const rehydrateCart = createAsyncThunk<RehydrateCartResult, CartItem[] | 
     const dropped: DroppedCartItem[] = [];
 
     for (const line of lines) {
+      const storedQuantity = Math.floor(line.quantity);
+
+      if (!Number.isFinite(storedQuantity) || storedQuantity < 1) continue;
+
       try {
         const product = await productService.getById(line.id);
 
         if (!product) {
-          items.push(line);
+          items.push({ ...line, quantity: storedQuantity });
           continue;
         }
 
-        if (!Number.isFinite(product.stock) || product.stock <= 0) {
+        const stockCap = Math.floor(product.stock);
+
+        if (!Number.isFinite(stockCap) || stockCap <= 0) {
           dropped.push({ id: line.id, name: line.name, reason: "out-of-stock" });
           continue;
         }
@@ -78,14 +90,14 @@ export const rehydrateCart = createAsyncThunk<RehydrateCartResult, CartItem[] | 
           img: product.img,
           price: product.price,
           category: product.category,
-          stock: product.stock,
-          quantity: Math.min(line.quantity, product.stock),
+          stock: stockCap,
+          quantity: Math.min(storedQuantity, stockCap),
         });
       } catch (error) {
         if (isAxiosError(error) && error.response?.status === 404) {
           dropped.push({ id: line.id, name: line.name, reason: "missing" });
         } else {
-          items.push(line);
+          items.push({ ...line, quantity: storedQuantity });
         }
       }
     }
@@ -100,19 +112,21 @@ const cartSlice = createSlice({
   reducers: {
     addToCart: (state, action: PayloadAction<Product>) => {
       const product = action.payload;
+      const stockCap = Math.floor(product.stock);
 
-      if (!Number.isFinite(product.stock) || product.stock <= 0) return;
+      if (!Number.isFinite(stockCap) || stockCap <= 0) return;
 
       const existingItem = state.items.find((item) => item.id === product.id);
 
       if (existingItem) {
-        const nextQuantity = Math.min(existingItem.quantity + 1, product.stock);
+        const nextQuantity = Math.min(existingItem.quantity + 1, stockCap);
         if (nextQuantity === existingItem.quantity) return;
 
         Object.assign(existingItem, product);
+        existingItem.stock = stockCap;
         existingItem.quantity = nextQuantity;
       } else {
-        state.items.push({ ...product, quantity: 1 });
+        state.items.push({ ...product, stock: stockCap, quantity: 1 });
       }
 
       recomputeTotals(state);
@@ -121,6 +135,13 @@ const cartSlice = createSlice({
       const itemIndex = state.items.findIndex((item) => item.id === action.payload);
 
       if (itemIndex !== -1) {
+        if (state.rehydrating) {
+          const removed = state.removedDuringRehydrate ?? [];
+          if (!removed.includes(action.payload)) {
+            state.removedDuringRehydrate = [...removed, action.payload];
+          }
+        }
+
         state.items.splice(itemIndex, 1);
         recomputeTotals(state);
       }
@@ -134,47 +155,88 @@ const cartSlice = createSlice({
       const requested = Math.floor(quantity);
       if (!Number.isFinite(requested) || requested < 1) return;
 
-      if (item.stock <= 0) {
+      const stockCap = Math.floor(item.stock);
+
+      if (!Number.isFinite(stockCap) || stockCap <= 0) {
+        if (state.rehydrating) {
+          const removed = state.removedDuringRehydrate ?? [];
+          if (!removed.includes(id)) {
+            state.removedDuringRehydrate = [...removed, id];
+          }
+        }
+
         state.items = state.items.filter((entry) => entry.id !== id);
         recomputeTotals(state);
         return;
       }
 
-      item.quantity = Math.min(requested, item.stock);
+      item.stock = stockCap;
+      item.quantity = Math.min(requested, stockCap);
       recomputeTotals(state);
     },
     dismissCartNotice: (state) => {
       state.notice = null;
     },
-    clearCart: () => initialState,
+    clearCart: (state) => {
+      if (!state.rehydrating) return initialState;
+
+      state.items = [];
+      state.totalItems = 0;
+      state.totalPrice = 0;
+      state.notice = null;
+      state.removedDuringRehydrate = [];
+      state.clearedDuringRehydrate = true;
+      state.rehydrating = true;
+    },
   },
   extraReducers: (builder) => {
-    builder.addCase(rehydrateCart.fulfilled, (state, action) => {
-      const { items, dropped } = action.payload;
+    builder
+      .addCase(rehydrateCart.pending, (state) => {
+        state.rehydrating = true;
+        state.removedDuringRehydrate = [];
+        state.clearedDuringRehydrate = false;
+      })
+      .addCase(rehydrateCart.rejected, (state) => {
+        state.rehydrating = false;
+        state.removedDuringRehydrate = [];
+        state.clearedDuringRehydrate = false;
+      })
+      .addCase(rehydrateCart.fulfilled, (state, action) => {
+        const { items, dropped } = action.payload;
+        const clearedDuringRehydrate = Boolean(state.clearedDuringRehydrate);
+        const removedDuringRehydrate = new Set(state.removedDuringRehydrate ?? []);
 
-      for (const incoming of items) {
-        const existingItem = state.items.find((item) => item.id === incoming.id);
+        if (!clearedDuringRehydrate) {
+          for (const incoming of items) {
+            if (removedDuringRehydrate.has(incoming.id)) continue;
 
-        if (!existingItem) {
-          state.items.push(incoming);
-          continue;
+            const existingItem = state.items.find((item) => item.id === incoming.id);
+
+            if (!existingItem) {
+              state.items.push(incoming);
+              continue;
+            }
+
+            existingItem.name = incoming.name;
+            existingItem.description = incoming.description;
+            existingItem.img = incoming.img;
+            existingItem.price = incoming.price;
+            existingItem.category = incoming.category;
+            existingItem.stock = incoming.stock;
+            existingItem.quantity = Math.min(
+              Math.max(incoming.quantity, existingItem.quantity),
+              incoming.stock,
+            );
+          }
         }
 
-        existingItem.name = incoming.name;
-        existingItem.description = incoming.description;
-        existingItem.img = incoming.img;
-        existingItem.price = incoming.price;
-        existingItem.category = incoming.category;
-        existingItem.stock = incoming.stock;
-        existingItem.quantity = Math.min(
-          Math.max(incoming.quantity, existingItem.quantity),
-          incoming.stock,
-        );
-      }
-
-      recomputeTotals(state);
-      state.notice = dropped.length > 0 ? buildDroppedNotice(dropped) : null;
-    });
+        recomputeTotals(state);
+        state.rehydrating = false;
+        state.removedDuringRehydrate = [];
+        state.clearedDuringRehydrate = false;
+        state.notice =
+          clearedDuringRehydrate || dropped.length === 0 ? null : buildDroppedNotice(dropped);
+      });
   },
 });
 
