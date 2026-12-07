@@ -194,6 +194,17 @@ describe("aggregate recompute", () => {
     variants.deactivateVariant(productId, extra.id);
     product = products.getProduct(productId)!;
     expect(product.stock).toBe(13);
+    // variantCount counts retired options too; the public list only has active ones.
+    expect(product.variants).toHaveLength(1);
+    expect(product.variantCount).toBe(2);
+    expect(product.variantCount).not.toBe(product.variants.length);
+
+    const listed = products
+      .listProducts({ page: 1, limit: 50 })
+      .products.find((entry) => entry.id === productId)!;
+    expect(listed.variants).toHaveLength(1);
+    expect(listed.variantCount).toBe(2);
+    expect(listed.variantCount).not.toBe(listed.variants.length);
   });
 
   it("does not inflate the default variant on a partial product update", () => {
