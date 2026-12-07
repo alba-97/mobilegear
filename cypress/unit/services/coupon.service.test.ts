@@ -25,6 +25,24 @@ describe("couponService", () => {
     vi.clearAllMocks();
   });
 
+  it("fetches the public coupon projection", async () => {
+    const publicCoupons = [
+      {
+        code: "WELCOME10",
+        kind: "percent" as const,
+        value: 10,
+        minTotal: 0,
+        endsAt: "2027-01-01T00:00:00.000Z",
+      },
+    ];
+    mockedAxios.get.mockResolvedValue({ data: { coupons: publicCoupons } });
+
+    const result = await couponService.getPublic();
+
+    expect(mockedAxios.get).toHaveBeenCalledWith("/api/coupons/public");
+    expect(result).toEqual({ coupons: publicCoupons });
+  });
+
   it("fetches coupons", async () => {
     mockedAxios.get.mockResolvedValue({ data: { coupons: [mockCoupon] } });
 

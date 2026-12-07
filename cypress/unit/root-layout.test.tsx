@@ -15,5 +15,7 @@ describe("RootLayout", () => {
     expect(appWrapper).toHaveClass("min-h-screen");
     expect(screen.getByTestId("navbar")).toBeInTheDocument();
     expect(screen.getByTestId("route-content")).toBeInTheDocument();
+    expect(screen.getByTestId("footer")).toBeInTheDocument();
+    expect(screen.getByTestId("footer-copyright")).toBeInTheDocument();
   });
 });
