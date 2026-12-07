@@ -54,7 +54,7 @@ const CheckoutSuccess: React.FC = () => {
             paymentIntentId,
             couponCode: coupon?.code ?? "",
             shippingMethod,
-            status: "completed",
+            status: "pending",
             shippingAddress,
           }),
         ).unwrap();

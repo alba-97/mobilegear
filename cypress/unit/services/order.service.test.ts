@@ -102,4 +102,18 @@ describe("orderService", () => {
       expect(result.status).toBe("shipped");
     });
   });
+
+  describe("cancel", () => {
+    it("cancels an order with no request body", async () => {
+      const cancelled = { ...mockOrder, status: "cancelled" as const };
+      mockedAxios.patch.mockResolvedValue({ data: cancelled });
+
+      const result = await orderService.cancel(5);
+
+      expect(mockedAxios.patch).toHaveBeenCalledWith("/api/orders/5/cancel", undefined, {
+        withCredentials: true,
+      });
+      expect(result.status).toBe("cancelled");
+    });
+  });
 });

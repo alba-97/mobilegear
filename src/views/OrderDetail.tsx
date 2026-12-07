@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Link from "next/link";
 import { RootState, AppDispatch } from "../store";
-import { fetchOrderById } from "../store/slices/orderSlice";
+import { cancelOrder, clearCancelError, fetchOrderById } from "../store/slices/orderSlice";
 import { addToCart } from "../store/slices/cartSlice";
 import { fetchProductById, Product } from "../store/slices/productSlice";
 import OrderTimeline from "../components/OrderTimeline";
@@ -21,9 +21,13 @@ const statusStyles: Record<string, string> = {
 
 const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
   const dispatch = useDispatch<AppDispatch>();
-  const { currentOrder, isLoading, error } = useSelector((state: RootState) => state.orders);
+  const { currentOrder, isLoading, error, isCancelling, actionError } = useSelector(
+    (state: RootState) => state.orders,
+  );
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [returnSent, setReturnSent] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const cancellingRef = useRef(false);
 
   useEffect(() => {
     dispatch(fetchOrderById(Number(orderId)));
@@ -38,6 +42,30 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
       }
     } catch {
       return;
+    }
+  };
+
+  const openCancelConfirm = () => {
+    dispatch(clearCancelError());
+    setShowCancelConfirm(true);
+  };
+
+  const dismissCancelConfirm = () => {
+    dispatch(clearCancelError());
+    setShowCancelConfirm(false);
+  };
+
+  const handleCancel = async () => {
+    if (!currentOrder || cancellingRef.current) return;
+    cancellingRef.current = true;
+    try {
+      await dispatch(cancelOrder(currentOrder.id)).unwrap();
+      setShowCancelConfirm(false);
+    } catch (err) {
+      const failure = err as { status?: number } | undefined;
+      if (failure?.status === 409) dispatch(fetchOrderById(currentOrder.id));
+    } finally {
+      cancellingRef.current = false;
     }
   };
 
@@ -73,6 +101,7 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
   if (!currentOrder) return null;
   const order = currentOrder;
   const statusKey = order.status.toLowerCase();
+  const isCancellable = order.status === "pending" || order.status === "processing";
 
   return (
     <div className="min-h-screen bg-[#0D0D14] px-4 py-10">
@@ -187,6 +216,57 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
         >
           Buy these items again
         </button>
+
+        {!showReturnForm && (isCancellable || showCancelConfirm) && (
+          <div className="mt-4">
+            {!showCancelConfirm && (
+              <button
+                data-test="order-cancel-button"
+                type="button"
+                onClick={openCancelConfirm}
+                className="w-full bg-[#1E1E2C] hover:bg-[#252535] border border-[#252535] text-[#F0EEFF] font-body text-sm font-semibold py-3.5 rounded-xl transition-colors"
+              >
+                Cancel order
+              </button>
+            )}
+            {showCancelConfirm && (
+              <div
+                data-test="order-cancel-confirm"
+                className="bg-[#13131C] border border-[#252535] rounded-xl p-6"
+              >
+                <p className="text-[#F0EEFF] font-body text-sm">
+                  Cancel order #{order.id}? Every item goes back into stock and this cannot be
+                  undone.
+                </p>
+                {actionError && (
+                  <p data-test="order-cancel-error" className="text-red-400 font-body text-sm mt-3">
+                    {actionError}
+                  </p>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2 mt-4">
+                  <button
+                    data-test="order-cancel-confirm-yes"
+                    type="button"
+                    onClick={handleCancel}
+                    disabled={isCancelling || !isCancellable}
+                    className="flex-1 bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-50 disabled:cursor-not-allowed text-white font-display font-bold text-sm tracking-widest uppercase py-3 rounded-xl transition-colors"
+                  >
+                    {isCancelling ? "Cancelling..." : "Yes, cancel order"}
+                  </button>
+                  <button
+                    data-test="order-cancel-dismiss"
+                    type="button"
+                    onClick={dismissCancelConfirm}
+                    disabled={isCancelling}
+                    className="flex-1 bg-[#1E1E2C] hover:bg-[#252535] disabled:opacity-50 disabled:cursor-not-allowed border border-[#252535] text-[#F0EEFF] font-body text-sm font-semibold py-3 rounded-xl transition-colors"
+                  >
+                    Keep order
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {(currentOrder.status === "completed" || currentOrder.status === "delivered") && (
           <div className="mt-4">

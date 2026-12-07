@@ -85,4 +85,93 @@ describe("OrderDetail page", () => {
     fireEvent.click(screen.getByTestId("order-detail-buy-again"));
     expect(mockedProducts.getById).toHaveBeenCalledWith(1);
   });
+
+  describe("cancellation", () => {
+    const withStatus = (
+      status: "pending" | "processing" | "shipped" | "delivered" | "cancelled" | "completed",
+    ) => ({
+      ...mockOrder,
+      status,
+    });
+
+    it.each(["pending", "processing"] as const)(
+      "shows the cancel button for %s",
+      async (status) => {
+        mockedOrders.getById.mockResolvedValue(withStatus(status));
+        renderWith();
+        await screen.findByTestId("order-detail-heading");
+        expect(screen.getByTestId("order-cancel-button")).toBeInTheDocument();
+      },
+    );
+
+    it.each(["shipped", "delivered", "cancelled", "completed"] as const)(
+      "hides the cancel button for %s",
+      async (status) => {
+        mockedOrders.getById.mockResolvedValue(withStatus(status));
+        renderWith();
+        await screen.findByTestId("order-detail-heading");
+        expect(screen.queryByTestId("order-cancel-button")).not.toBeInTheDocument();
+      },
+    );
+
+    it("reveals and dismisses the confirmation without calling the service", async () => {
+      mockedOrders.getById.mockResolvedValue(withStatus("pending"));
+      renderWith();
+      await screen.findByTestId("order-detail-heading");
+
+      fireEvent.click(screen.getByTestId("order-cancel-button"));
+
+      expect(screen.getByTestId("order-cancel-confirm")).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("order-cancel-dismiss"));
+      expect(screen.queryByTestId("order-cancel-confirm")).not.toBeInTheDocument();
+      expect(screen.getByTestId("order-cancel-button")).toBeInTheDocument();
+      expect(mockedOrders.cancel).not.toHaveBeenCalled();
+    });
+
+    it("confirms the cancellation and renders the cancelled status", async () => {
+      mockedOrders.getById.mockResolvedValue(withStatus("pending"));
+      mockedOrders.cancel.mockResolvedValue(withStatus("cancelled"));
+      renderWith();
+      await screen.findByTestId("order-detail-heading");
+
+      fireEvent.click(screen.getByTestId("order-cancel-button"));
+      fireEvent.click(screen.getByTestId("order-cancel-confirm-yes"));
+
+      expect(await screen.findByTestId("order-status-cancelled")).toBeInTheDocument();
+      expect(mockedOrders.cancel).toHaveBeenCalledWith(1);
+      expect(screen.queryByTestId("order-cancel-button")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("order-cancel-confirm")).not.toBeInTheDocument();
+    });
+
+    it("shows the server reason and keeps the order on screen when rejected", async () => {
+      mockedOrders.getById.mockResolvedValue(withStatus("pending"));
+      mockedOrders.cancel.mockRejectedValue({
+        response: { status: 409, data: { message: "A return is in progress for this order" } },
+      });
+      renderWith();
+      await screen.findByTestId("order-detail-heading");
+
+      fireEvent.click(screen.getByTestId("order-cancel-button"));
+      fireEvent.click(screen.getByTestId("order-cancel-confirm-yes"));
+
+      expect(await screen.findByTestId("order-cancel-error")).toHaveTextContent(
+        "A return is in progress for this order",
+      );
+      expect(screen.getByTestId("order-detail-heading")).toBeInTheDocument();
+    });
+
+    it("does not fire a second request on a double confirm click", async () => {
+      mockedOrders.getById.mockResolvedValue(withStatus("pending"));
+      mockedOrders.cancel.mockReturnValue(new Promise(() => {}));
+      renderWith();
+      await screen.findByTestId("order-detail-heading");
+
+      fireEvent.click(screen.getByTestId("order-cancel-button"));
+      const confirm = screen.getByTestId("order-cancel-confirm-yes");
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+
+      expect(mockedOrders.cancel).toHaveBeenCalledTimes(1);
+    });
+  });
 });

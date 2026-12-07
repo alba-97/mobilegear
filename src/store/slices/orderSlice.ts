@@ -14,6 +14,8 @@ interface OrderState {
   currentOrder: Order | null;
   isLoading: boolean;
   error: string | null;
+  isCancelling: boolean;
+  actionError: string | null;
   pagination: PaginationData | null;
   filters: OrderFilters;
 }
@@ -23,6 +25,8 @@ const initialState: OrderState = {
   currentOrder: null,
   isLoading: false,
   error: null,
+  isCancelling: false,
+  actionError: null,
   pagination: null,
   filters: {
     status: undefined,
@@ -111,12 +115,35 @@ export const updateOrderStatus = createAsyncThunk(
   },
 );
 
+export const cancelOrder = createAsyncThunk<
+  Order,
+  number,
+  { rejectValue: { message: string; status?: number } }
+>("orders/cancelOrder", async (orderId, { rejectWithValue }) => {
+  try {
+    return await orderService.cancel(orderId);
+  } catch (error: unknown) {
+    const response = (error as { response?: { status?: number; data?: { message?: string } } })
+      ?.response;
+    if (error instanceof AxiosError || response) {
+      return rejectWithValue({
+        message: response?.data?.message || "Failed to cancel order",
+        status: response?.status,
+      });
+    }
+    return rejectWithValue({ message: "Failed to cancel order" });
+  }
+});
+
 const orderSlice = createSlice({
   name: "orders",
   initialState,
   reducers: {
     updateFilters: (state, action) => {
       state.filters = { ...state.filters, ...action.payload };
+    },
+    clearCancelError: (state) => {
+      state.actionError = null;
     },
   },
   extraReducers: (builder) => {
@@ -172,6 +199,22 @@ const orderSlice = createSlice({
         state.isLoading = false;
         state.error = action.payload as string;
       })
+      .addCase(cancelOrder.pending, (state) => {
+        state.isCancelling = true;
+        state.actionError = null;
+      })
+      .addCase(cancelOrder.fulfilled, (state, action) => {
+        state.isCancelling = false;
+        if (state.currentOrder?.id === action.payload.id) {
+          state.currentOrder = action.payload;
+        }
+        const index = state.orders.findIndex((order) => order.id === action.payload.id);
+        if (index !== -1) state.orders[index] = action.payload;
+      })
+      .addCase(cancelOrder.rejected, (state, action) => {
+        state.isCancelling = false;
+        state.actionError = action.payload?.message || "Failed to cancel order";
+      })
       .addCase(fetchOrderById.pending, (state) => {
         state.isLoading = true;
         state.error = null;
@@ -189,5 +232,5 @@ const orderSlice = createSlice({
 });
 
 export type { Order };
-export const { updateFilters } = orderSlice.actions;
+export const { updateFilters, clearCancelError } = orderSlice.actions;
 export default orderSlice.reducer;
