@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
@@ -128,6 +128,54 @@ describe("OrderDetail page", () => {
       expect(mockedOrders.cancel).not.toHaveBeenCalled();
     });
 
+    it("opens an alertdialog, focuses confirm and returns focus on dismiss", async () => {
+      mockedOrders.getById.mockResolvedValue(withStatus("pending"));
+      renderWith();
+      await screen.findByTestId("order-detail-heading");
+
+      const trigger = screen.getByTestId("order-cancel-button");
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(trigger);
+
+      const panel = screen.getByTestId("order-cancel-confirm");
+      expect(panel).toHaveAttribute("role", "alertdialog");
+      expect(panel).toHaveAttribute("aria-labelledby", "order-cancel-heading");
+      expect(panel).toHaveAttribute("aria-describedby", "order-cancel-warning");
+      expect(panel).toHaveAttribute("aria-busy", "false");
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
+      await waitFor(() => expect(screen.getByTestId("order-cancel-confirm-yes")).toHaveFocus());
+
+      fireEvent.click(screen.getByTestId("order-cancel-dismiss"));
+      await waitFor(() => expect(screen.getByTestId("order-cancel-button")).toHaveFocus());
+    });
+
+    it("closes on Escape", async () => {
+      mockedOrders.getById.mockResolvedValue(withStatus("pending"));
+      renderWith();
+      await screen.findByTestId("order-detail-heading");
+
+      fireEvent.click(screen.getByTestId("order-cancel-button"));
+      fireEvent.keyDown(screen.getByTestId("order-cancel-confirm"), { key: "Escape" });
+
+      expect(screen.queryByTestId("order-cancel-confirm")).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByTestId("order-cancel-button")).toHaveFocus());
+      expect(mockedOrders.cancel).not.toHaveBeenCalled();
+    });
+
+    it("uses the danger treatment instead of the primary orange CTA", async () => {
+      mockedOrders.getById.mockResolvedValue(withStatus("pending"));
+      renderWith();
+      await screen.findByTestId("order-detail-heading");
+
+      const trigger = screen.getByTestId("order-cancel-button");
+      expect(trigger.className).toContain("border-red-500/40");
+      fireEvent.click(trigger);
+
+      const confirm = screen.getByTestId("order-cancel-confirm-yes");
+      expect(confirm.className).toContain("bg-red-600");
+      expect(confirm.className).not.toContain("bg-[#FF4500]");
+    });
+
     it("confirms the cancellation and renders the cancelled status", async () => {
       mockedOrders.getById.mockResolvedValue(withStatus("pending"));
       mockedOrders.cancel.mockResolvedValue(withStatus("cancelled"));
@@ -143,10 +191,12 @@ describe("OrderDetail page", () => {
       expect(screen.queryByTestId("order-cancel-confirm")).not.toBeInTheDocument();
     });
 
-    it("shows the server reason and keeps the order on screen when rejected", async () => {
-      mockedOrders.getById.mockResolvedValue(withStatus("pending"));
+    it("keeps the panel and the 409 reason after resyncing without a page loader", async () => {
+      mockedOrders.getById
+        .mockResolvedValueOnce(withStatus("pending"))
+        .mockResolvedValueOnce(withStatus("shipped"));
       mockedOrders.cancel.mockRejectedValue({
-        response: { status: 409, data: { message: "A return is in progress for this order" } },
+        response: { status: 409, data: { message: "Order can no longer be cancelled" } },
       });
       renderWith();
       await screen.findByTestId("order-detail-heading");
@@ -154,10 +204,16 @@ describe("OrderDetail page", () => {
       fireEvent.click(screen.getByTestId("order-cancel-button"));
       fireEvent.click(screen.getByTestId("order-cancel-confirm-yes"));
 
-      expect(await screen.findByTestId("order-cancel-error")).toHaveTextContent(
-        "A return is in progress for this order",
-      );
-      expect(screen.getByTestId("order-detail-heading")).toBeInTheDocument();
+      const error = await screen.findByTestId("order-cancel-error");
+      expect(error).toHaveTextContent("Order can no longer be cancelled");
+      expect(error).toHaveAttribute("role", "alert");
+      expect(screen.getByTestId("order-cancel-confirm")).toBeInTheDocument();
+      expect(screen.getByTestId("order-status-shipped")).toBeInTheDocument();
+      expect(screen.queryByTestId("loading-spinner")).not.toBeInTheDocument();
+      const confirm = screen.getByTestId("order-cancel-confirm-yes");
+      expect(confirm).toBeDisabled();
+      expect(confirm).toHaveAttribute("aria-describedby", "order-cancel-error");
+      expect(mockedOrders.getById).toHaveBeenCalledTimes(2);
     });
 
     it("does not fire a second request on a double confirm click", async () => {
@@ -167,11 +223,15 @@ describe("OrderDetail page", () => {
       await screen.findByTestId("order-detail-heading");
 
       fireEvent.click(screen.getByTestId("order-cancel-button"));
+      const panel = screen.getByTestId("order-cancel-confirm");
       const confirm = screen.getByTestId("order-cancel-confirm-yes");
       fireEvent.click(confirm);
       fireEvent.click(confirm);
 
+      await waitFor(() => expect(panel).toHaveAttribute("aria-busy", "true"));
       expect(mockedOrders.cancel).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(panel, { key: "Escape" });
+      expect(screen.getByTestId("order-cancel-confirm")).toBeInTheDocument();
     });
   });
 });

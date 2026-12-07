@@ -1,4 +1,4 @@
-import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
 import { AxiosError } from "axios";
 import {
   Order,
@@ -145,6 +145,13 @@ const orderSlice = createSlice({
     clearCancelError: (state) => {
       state.actionError = null;
     },
+    setCurrentOrder: (state, action: PayloadAction<Order>) => {
+      if (state.currentOrder?.id === action.payload.id) {
+        state.currentOrder = action.payload;
+      }
+      const index = state.orders.findIndex((order) => order.id === action.payload.id);
+      if (index !== -1) state.orders[index] = action.payload;
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -232,5 +239,5 @@ const orderSlice = createSlice({
 });
 
 export type { Order };
-export const { updateFilters, clearCancelError } = orderSlice.actions;
+export const { updateFilters, clearCancelError, setCurrentOrder } = orderSlice.actions;
 export default orderSlice.reducer;
