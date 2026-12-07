@@ -143,7 +143,11 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
                     min="1"
                     max={selectedProduct.stock}
                     value={quantity}
-                    onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                    onChange={(e) => {
+                      const parsed = parseInt(e.target.value, 10);
+                      const next = Number.isFinite(parsed) ? parsed : 1;
+                      setQuantity(Math.min(Math.max(1, next), selectedProduct.stock));
+                    }}
                     className="w-12 text-center bg-transparent text-[#F0EEFF] font-body text-sm focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   <button

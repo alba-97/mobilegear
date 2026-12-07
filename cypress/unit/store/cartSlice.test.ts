@@ -4,6 +4,8 @@ import cartReducer, {
   removeFromCart,
   updateQuantity,
   clearCart,
+  dismissCartNotice,
+  CartItem,
 } from "@/store/slices/cartSlice";
 import { Product } from "@/interfaces/product";
 
@@ -27,7 +29,7 @@ const mockProduct2: Product = {
   stock: 50,
 };
 
-const emptyState = { items: [], totalItems: 0, totalPrice: 0 };
+const emptyState = { items: [], totalItems: 0, totalPrice: 0, notice: null };
 
 describe("cartSlice", () => {
   it("returns the initial state", () => {
@@ -119,6 +121,115 @@ describe("cartSlice", () => {
       state = cartReducer(state, addToCart(mockProduct2));
       state = cartReducer(state, clearCart());
       expect(state).toEqual(emptyState);
+    });
+  });
+
+  describe("stock capping", () => {
+    const withLine = (line: CartItem) => ({
+      items: [line],
+      totalItems: line.quantity,
+      totalPrice: line.price * line.quantity,
+      notice: null,
+    });
+
+    it("initializes notice to null", () => {
+      expect(cartReducer(undefined, { type: "unknown" }).notice).toBeNull();
+    });
+
+    it("does not add a product with stock 0", () => {
+      const state = cartReducer(emptyState, addToCart({ ...mockProduct, stock: 0 }));
+
+      expect(state.items).toHaveLength(0);
+      expect(state.totalItems).toBe(0);
+      expect(state.totalPrice).toBe(0);
+    });
+
+    it("does not add a product with a non-finite stock", () => {
+      const state = cartReducer(emptyState, addToCart({ ...mockProduct, stock: Number.NaN }));
+
+      expect(state.items).toHaveLength(0);
+    });
+
+    it("keeps the line at the stock cap and leaves totals unchanged", () => {
+      const line: CartItem = { ...mockProduct, stock: 3, quantity: 3 };
+      const state = cartReducer(withLine(line), addToCart({ ...mockProduct, stock: 3 }));
+
+      expect(state.items[0].quantity).toBe(3);
+      expect(state.totalItems).toBe(3);
+      expect(state.totalPrice).toBeCloseTo(59.97);
+    });
+
+    it("refreshes the product snapshot when adding an existing line", () => {
+      const line: CartItem = { ...mockProduct, price: 10, quantity: 1, stock: 5 };
+      const refreshed = {
+        ...mockProduct,
+        name: "Phone Case v2",
+        price: 20,
+        stock: 5,
+      };
+
+      const state = cartReducer(withLine(line), addToCart(refreshed));
+
+      expect(state.items[0].name).toBe("Phone Case v2");
+      expect(state.items[0].price).toBe(20);
+      expect(state.items[0].quantity).toBe(2);
+      expect(state.totalItems).toBe(2);
+      expect(state.totalPrice).toBeCloseTo(40);
+    });
+  });
+
+  describe("updateQuantity stock capping", () => {
+    const withLine = (line: CartItem) => ({
+      items: [line],
+      totalItems: line.quantity,
+      totalPrice: line.price * line.quantity,
+      notice: null,
+    });
+
+    it("clamps a quantity above stock", () => {
+      const line: CartItem = { ...mockProduct, stock: 4, quantity: 2 };
+      const state = cartReducer(withLine(line), updateQuantity({ id: 1, quantity: 99 }));
+
+      expect(state.items[0].quantity).toBe(4);
+      expect(state.totalItems).toBe(4);
+      expect(state.totalPrice).toBeCloseTo(79.96);
+    });
+
+    it("floors a fractional quantity", () => {
+      const line: CartItem = { ...mockProduct, stock: 10, quantity: 2 };
+      const state = cartReducer(withLine(line), updateQuantity({ id: 1, quantity: 3.7 }));
+
+      expect(state.items[0].quantity).toBe(3);
+    });
+
+    it("ignores 0, negative and NaN quantities", () => {
+      const line: CartItem = { ...mockProduct, stock: 10, quantity: 2 };
+
+      for (const quantity of [0, -3, Number.NaN]) {
+        const state = cartReducer(withLine(line), updateQuantity({ id: 1, quantity }));
+        expect(state.items[0].quantity).toBe(2);
+        expect(state.totalItems).toBe(2);
+      }
+    });
+
+    it("removes a line whose stock is 0", () => {
+      const line: CartItem = { ...mockProduct, stock: 0, quantity: 1 };
+      const state = cartReducer(withLine(line), updateQuantity({ id: 1, quantity: 2 }));
+
+      expect(state.items).toHaveLength(0);
+      expect(state.totalItems).toBe(0);
+      expect(state.totalPrice).toBe(0);
+    });
+  });
+
+  describe("dismissCartNotice", () => {
+    it("clears the notice", () => {
+      const state = cartReducer(
+        { ...emptyState, notice: "Something was removed" },
+        dismissCartNotice(),
+      );
+
+      expect(state.notice).toBeNull();
     });
   });
 });

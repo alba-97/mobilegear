@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
@@ -8,6 +8,8 @@ import orderReducer from "@/store/slices/orderSlice";
 import CheckoutSuccess from "@/views/CheckoutSuccess";
 import { orderService } from "@/services/order.service";
 import { OrderFilters } from "@/interfaces/order";
+import { attachCartPersistence } from "@/store/cartPersistence";
+import { CART_STORAGE_KEY, saveCart } from "@/utils/cartStorage";
 
 vi.mock("@/services/order.service");
 const mockedOrderService = vi.mocked(orderService, true);
@@ -88,7 +90,10 @@ const setSearch = (search: string) => {
 };
 
 describe("CheckoutSuccess", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+  });
 
   it("shows success on valid payment", async () => {
     setSearch("?payment_intent=pi_123&redirect_status=succeeded");
@@ -171,5 +176,67 @@ describe("CheckoutSuccess", () => {
     expect(
       await screen.findByText("Failed to create your order. Please contact support."),
     ).toBeInTheDocument();
+  });
+
+  it("clears the Redux cart and the persisted cart after a successful order", async () => {
+    setSearch("?payment_intent=pi_123&redirect_status=succeeded");
+    mockedOrderService.create.mockResolvedValue({
+      id: 1,
+      userId: 1,
+      items: [{ productId: 1, quantity: 2, price: 999 }],
+      total: 1998,
+      paymentIntentId: "pi_123",
+      status: "delivered",
+      shippingAddress: address,
+      createdAt: "",
+    });
+    const store = createStore();
+    saveCart([cartItem]);
+    const detach = attachCartPersistence(store);
+
+    try {
+      render(
+        <Provider store={store}>
+          <>
+            <CheckoutSuccess />
+          </>
+        </Provider>,
+      );
+
+      expect(await screen.findByText("Payment Successful!")).toBeInTheDocument();
+      await waitFor(() => expect(store.getState().cart.items).toHaveLength(0));
+      await waitFor(() => expect(window.localStorage.getItem(CART_STORAGE_KEY)).toBeNull());
+    } finally {
+      detach();
+    }
+  });
+
+  it("keeps the cart and the persisted cart when order creation fails", async () => {
+    setSearch("?payment_intent=pi_123&redirect_status=succeeded");
+    mockedOrderService.create.mockRejectedValue(new Error("Server error"));
+    const store = createStore();
+    saveCart([cartItem]);
+    const detach = attachCartPersistence(store);
+
+    try {
+      render(
+        <Provider store={store}>
+          <>
+            <CheckoutSuccess />
+          </>
+        </Provider>,
+      );
+
+      expect(
+        await screen.findByText("Failed to create your order. Please contact support."),
+      ).toBeInTheDocument();
+      expect(store.getState().cart.items).toHaveLength(1);
+      const envelope = JSON.parse(window.localStorage.getItem(CART_STORAGE_KEY) as string) as {
+        items: CartItem[];
+      };
+      expect(envelope.items).toHaveLength(1);
+    } finally {
+      detach();
+    }
   });
 });

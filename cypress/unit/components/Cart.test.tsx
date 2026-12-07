@@ -25,7 +25,11 @@ const cartItem: CartItem = {
   quantity: 2,
 };
 
-const createStore = (cartItems: CartItem[] = [], user: User | null = null) =>
+const createStore = (
+  cartItems: CartItem[] = [],
+  user: User | null = null,
+  notice: string | null = null,
+) =>
   configureStore({
     reducer: { cart: cartReducer, auth: authReducer },
     preloadedState: {
@@ -33,6 +37,7 @@ const createStore = (cartItems: CartItem[] = [], user: User | null = null) =>
         items: cartItems,
         totalItems: cartItems.reduce((s, i) => s + i.quantity, 0),
         totalPrice: cartItems.reduce((s, i) => s + i.price * i.quantity, 0),
+        notice,
       },
       auth: { user, isAuthenticated: !!user, isLoading: false, error: null },
     },
@@ -133,5 +138,87 @@ describe("Cart", () => {
     });
     fireEvent.click(screen.getByTestId("checkout-btn"));
     expect(mockNavigate).toHaveBeenCalledWith("/checkout");
+  });
+
+  it("renders and dismisses the cart notice", () => {
+    const store = createStore(
+      [cartItem],
+      null,
+      "1 item removed from your cart: Phone is out of stock.",
+    );
+    render(
+      <Provider store={store}>
+        <>
+          <Cart />
+        </>
+      </Provider>,
+    );
+
+    expect(screen.getByTestId("cart-notice")).toHaveTextContent("Phone is out of stock");
+
+    fireEvent.click(screen.getByTestId("dismiss-cart-notice"));
+
+    expect(store.getState().cart.notice).toBeNull();
+    expect(screen.queryByTestId("cart-notice")).not.toBeInTheDocument();
+  });
+
+  it("disables + and explains the cap at max stock", () => {
+    const atCap: CartItem = { ...cartItem, quantity: 3, stock: 3 };
+    renderWith([atCap]);
+
+    expect(screen.getByTestId("quantity-increment")).toBeDisabled();
+    expect(screen.getByTestId("stock-cap-message")).toHaveTextContent(
+      "Max stock reached (3 available)",
+    );
+  });
+
+  it("does not change the quantity when the disabled + is clicked", () => {
+    const atCap: CartItem = { ...cartItem, quantity: 3, stock: 3 };
+    const store = createStore([atCap]);
+    render(
+      <Provider store={store}>
+        <>
+          <Cart />
+        </>
+      </Provider>,
+    );
+
+    fireEvent.click(screen.getByTestId("quantity-increment"));
+
+    expect(store.getState().cart.items[0].quantity).toBe(3);
+  });
+
+  it("keeps + enabled and hides the cap message below stock", () => {
+    const belowCap: CartItem = { ...cartItem, quantity: 2, stock: 5 };
+    const store = createStore([belowCap]);
+    render(
+      <Provider store={store}>
+        <>
+          <Cart />
+        </>
+      </Provider>,
+    );
+
+    expect(screen.queryByTestId("stock-cap-message")).not.toBeInTheDocument();
+    expect(screen.getByTestId("quantity-increment")).not.toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("quantity-increment"));
+    expect(store.getState().cart.items[0].quantity).toBe(3);
+  });
+
+  it("keeps - a no-op at quantity 1", () => {
+    const single: CartItem = { ...cartItem, quantity: 1, stock: 5 };
+    const store = createStore([single]);
+    render(
+      <Provider store={store}>
+        <>
+          <Cart />
+        </>
+      </Provider>,
+    );
+
+    fireEvent.click(screen.getByTestId("quantity-decrement"));
+
+    expect(store.getState().cart.items[0].quantity).toBe(1);
   });
 });
