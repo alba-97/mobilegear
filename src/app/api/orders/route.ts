@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createOrder, listOrders, ShopError, type OrderQuery } from "@/lib/orders";
 import { currentSession } from "@/lib/auth";
+import { signOrderAccess } from "@/lib/orderAccess";
 
 function parseOrderQuery(params: URLSearchParams, userId?: number): OrderQuery {
   const num = (key: string): number | undefined => {
@@ -34,14 +35,13 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await currentSession();
-  if (!session) return NextResponse.json({ message: "No token provided" }, { status: 401 });
   const body = (await request.json().catch(() => null)) as {
     items?: Array<{ productId: number; quantity: number; price?: number }>;
     totalAmount?: number;
     paymentIntentId?: string;
     couponCode?: string;
     shippingMethod?: string;
+    guestEmail?: string;
     shippingAddress?: {
       street: string;
       city: string;
@@ -50,22 +50,31 @@ export async function POST(request: NextRequest) {
       country: string;
     };
   } | null;
+  const session = await currentSession();
+  const input = {
+    items: body?.items ?? [],
+    totalAmount: Number(body?.totalAmount ?? 0),
+    paymentIntentId: body?.paymentIntentId ?? "",
+    couponCode: body?.couponCode ?? "",
+    shippingMethod: body?.shippingMethod ?? "standard",
+    shippingAddress: body?.shippingAddress ?? {
+      street: "",
+      city: "",
+      state: "",
+      zipCode: "",
+      country: "",
+    },
+  };
   try {
-    const order = createOrder(session.id, {
-      items: body?.items ?? [],
-      totalAmount: Number(body?.totalAmount ?? 0),
-      paymentIntentId: body?.paymentIntentId ?? "",
-      couponCode: body?.couponCode ?? "",
-      shippingMethod: body?.shippingMethod ?? "standard",
-      shippingAddress: body?.shippingAddress ?? {
-        street: "",
-        city: "",
-        state: "",
-        zipCode: "",
-        country: "",
-      },
-    });
-    return NextResponse.json(order, { status: 201 });
+    if (session) {
+      const order = createOrder({ userId: session.id }, input);
+      return NextResponse.json(order, { status: 201 });
+    }
+    const order = createOrder({ userId: null, guestEmail: body?.guestEmail ?? "" }, input);
+    return NextResponse.json(
+      { ...order, accessToken: await signOrderAccess(order.id) },
+      { status: 201 },
+    );
   } catch (error) {
     if (error instanceof ShopError) {
       return NextResponse.json({ message: error.message }, { status: error.status });

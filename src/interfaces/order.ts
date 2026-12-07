@@ -18,7 +18,7 @@ export interface OrderEvent {
 
 export interface Order {
   id: number;
-  userId: number;
+  userId: number | null;
   items: OrderItem[];
   total: number;
   paymentIntentId: string;
@@ -27,6 +27,7 @@ export interface Order {
   trackingRef?: string;
   shippingMethod?: string;
   shippingCost?: number;
+  guestEmail?: string;
   events?: OrderEvent[];
   status: "pending" | "processing" | "shipped" | "delivered" | "cancelled" | "completed";
   shippingAddress: ShippingAddress;
@@ -41,8 +42,11 @@ export interface CreateOrderPayload {
   couponCode?: string;
   shippingMethod?: string;
   status: string;
+  guestEmail?: string;
   shippingAddress: ShippingAddress;
 }
+
+export type CreateOrderResponse = Order & { accessToken?: string };
 
 export interface OrderFilters {
   status?: string;

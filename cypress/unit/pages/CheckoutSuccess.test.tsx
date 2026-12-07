@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import cartReducer, { CartItem } from "@/store/slices/cartSlice";
+import authReducer from "@/store/slices/authSlice";
 import checkoutReducer from "@/store/slices/checkoutSlice";
 import orderReducer from "@/store/slices/orderSlice";
 import CheckoutSuccess from "@/views/CheckoutSuccess";
@@ -13,9 +14,15 @@ vi.mock("@/services/order.service");
 const mockedOrderService = vi.mocked(orderService, true);
 
 const mockNavigate = vi.fn();
+const mockReplace = vi.fn();
 let mockSearch = "";
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockNavigate, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({
+    push: mockNavigate,
+    replace: mockReplace,
+    back: vi.fn(),
+    prefetch: vi.fn(),
+  }),
   usePathname: () => "/checkout/success",
   useSearchParams: () => new URLSearchParams(mockSearch),
 }));
@@ -45,6 +52,7 @@ const createStore = (
   configureStore({
     reducer: {
       cart: cartReducer,
+      auth: authReducer,
       checkout: checkoutReducer,
       orders: orderReducer,
     },
@@ -54,6 +62,18 @@ const createStore = (
         totalItems: items.length,
         totalPrice: items.reduce((s, i) => s + i.price * i.quantity, 0),
       },
+      auth: {
+        user: {
+          id: 1,
+          firstName: "Test",
+          lastName: "User",
+          email: "test@example.com",
+          role: "user" as const,
+        },
+        isAuthenticated: true,
+        isLoading: false,
+        error: null,
+      },
       checkout: {
         isLoading: false,
         error: null,
@@ -61,6 +81,7 @@ const createStore = (
         coupon: null,
         shippingMethod: "standard",
         shippingAddress,
+        guestEmail: "",
         success: false,
       },
       orders: {
@@ -171,5 +192,79 @@ describe("CheckoutSuccess", () => {
     expect(
       await screen.findByText("Failed to create your order. Please contact support."),
     ).toBeInTheDocument();
+  });
+
+  it("replaces the URL with the order token for a guest create", async () => {
+    setSearch("?payment_intent=pi_123&redirect_status=succeeded");
+    mockedOrderService.create.mockResolvedValue({
+      id: 9,
+      userId: null,
+      items: [{ productId: 1, quantity: 2, price: 999 }],
+      total: 1998,
+      paymentIntentId: "pi_123",
+      status: "completed",
+      shippingAddress: address,
+      createdAt: "",
+      guestEmail: "guest@example.com",
+      accessToken: "tok_123",
+    });
+
+    render(
+      <Provider store={createStore()}>
+        <>
+          <CheckoutSuccess />
+        </>
+      </Provider>,
+    );
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith("/checkout/success?order=9&token=tok_123"),
+    );
+    expect(mockNavigate).not.toHaveBeenCalledWith("/orders");
+  });
+
+  it("renders a guest confirmation from the token URL", async () => {
+    setSearch("?order=7&token=tok_123");
+    mockedOrderService.getGuestOrder.mockResolvedValue({
+      id: 7,
+      userId: null,
+      items: [{ productId: 1, quantity: 2, price: 19.99 }],
+      total: 39.98,
+      paymentIntentId: "pi_123",
+      status: "completed",
+      shippingAddress: address,
+      createdAt: "",
+      guestEmail: "guest@example.com",
+    });
+
+    render(
+      <Provider store={createStore()}>
+        <>
+          <CheckoutSuccess />
+        </>
+      </Provider>,
+    );
+
+    expect(await screen.findByTestId("guest-confirmation")).toBeInTheDocument();
+    expect(screen.getByTestId("guest-order-email")).toHaveTextContent("guest@example.com");
+    expect(screen.getByTestId("guest-order-total")).toHaveTextContent("$39.98");
+    expect(mockedOrderService.getGuestOrder).toHaveBeenCalledWith(7, "tok_123");
+  });
+
+  it("shows a link error for an invalid guest token", async () => {
+    setSearch("?order=7&token=bad");
+    mockedOrderService.getGuestOrder.mockRejectedValue(new Error("404"));
+
+    render(
+      <Provider store={createStore()}>
+        <>
+          <CheckoutSuccess />
+        </>
+      </Provider>,
+    );
+
+    expect(await screen.findByTestId("guest-link-error")).toHaveTextContent(
+      "Order not found or link expired",
+    );
   });
 });

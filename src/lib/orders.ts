@@ -32,7 +32,7 @@ export interface OrderEventJson {
 
 export interface OrderJson {
   id: number;
-  userId: number;
+  userId: number | null;
   status: string;
   total: number;
   paymentIntentId: string;
@@ -42,6 +42,7 @@ export interface OrderJson {
   trackingRef: string;
   shippingMethod: string;
   shippingCost: number;
+  guestEmail?: string;
   createdAt: string;
   updatedAt: string;
   events: OrderEventJson[];
@@ -66,7 +67,7 @@ export class ShopError extends Error {
 
 interface OrderRow {
   id: number;
-  user_id: number;
+  user_id: number | null;
   status: string;
   total: number;
   payment_intent_id: string;
@@ -76,6 +77,7 @@ interface OrderRow {
   tracking_ref: string;
   shipping_method: string;
   shipping_cost: number;
+  guest_email: string;
   created_at: string;
   updated_at: string;
 }
@@ -145,6 +147,7 @@ export function assembleOrder(orderId: number): OrderJson | null {
     trackingRef: row.tracking_ref ?? "",
     shippingMethod: row.shipping_method ?? "standard",
     shippingCost: row.shipping_cost ?? 0,
+    ...(row.user_id === null ? { guestEmail: row.guest_email ?? "" } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     events: listOrderEvents(row.id),
@@ -199,10 +202,40 @@ export interface CreateOrderInput {
   };
 }
 
-export function createOrder(userId: number, input: CreateOrderInput): OrderJson {
+export type OrderBuyer = { userId: number } | { userId: null; guestEmail: string };
+
+const GUEST_EMAIL_ERROR = "A valid email address is required for guest checkout";
+const ADDRESS_ERROR = "A complete shipping address is required";
+const ADDRESS_FIELDS = ["street", "city", "state", "zipCode", "country"] as const;
+
+export function normalizeGuestEmail(email: unknown): string | null {
+  if (typeof email !== "string") return null;
+  const normalized = email.trim().toLowerCase();
+  if (normalized.length === 0 || normalized.length > 254) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return null;
+  return normalized;
+}
+
+export function isCompleteShippingAddress(address: unknown): boolean {
+  if (!address || typeof address !== "object") return false;
+  const record = address as Record<string, unknown>;
+  return ADDRESS_FIELDS.every(
+    (field) => typeof record[field] === "string" && (record[field] as string).trim().length > 0,
+  );
+}
+
+export function createOrder(buyer: OrderBuyer, input: CreateOrderInput): OrderJson {
   const db = getDb();
   if (!input.items || !Array.isArray(input.items) || input.items.length === 0) {
     throw new ShopError(400, "Invalid items array");
+  }
+  let guestEmail: string | null = null;
+  if (buyer.userId === null) {
+    guestEmail = normalizeGuestEmail(buyer.guestEmail);
+    if (!guestEmail) throw new ShopError(400, GUEST_EMAIL_ERROR);
+  }
+  if (!isCompleteShippingAddress(input.shippingAddress)) {
+    throw new ShopError(400, ADDRESS_ERROR);
   }
   for (const item of input.items) {
     const product = getProduct(item.productId);
@@ -253,10 +286,10 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
     const orderId = Number(
       db
         .prepare(
-          "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, shipping_method, shipping_cost, created_at, updated_at) VALUES (?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, shipping_method, shipping_cost, guest_email, created_at, updated_at) VALUES (?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .run(
-          userId,
+          buyer.userId,
           input.totalAmount,
           input.paymentIntentId ?? "",
           addressId,
@@ -264,6 +297,7 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
           discount,
           method.id,
           shipCost,
+          guestEmail ?? "",
           now,
           now,
         ).lastInsertRowid,
@@ -295,14 +329,16 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
     db.exec("COMMIT;");
     const created = assembleOrder(orderId);
     if (!created) throw new ShopError(500, "Failed to create order");
-    notify(
-      userId,
-      "order_placed",
-      `Order #${orderId} confirmed`,
-      `Total $${created.total.toFixed(2)}.`,
-      "/orders",
-      now,
-    );
+    if (buyer.userId !== null) {
+      notify(
+        buyer.userId,
+        "order_placed",
+        `Order #${orderId} confirmed`,
+        `Total $${created.total.toFixed(2)}.`,
+        "/orders",
+        now,
+      );
+    }
     return created;
   } catch (error) {
     db.exec("ROLLBACK;");
@@ -400,6 +436,10 @@ export function getOrderForUser(orderId: number, userId: number): OrderJson | nu
   return assembleOrder(row.id);
 }
 
+export function getOrderById(orderId: number): OrderJson | null {
+  return assembleOrder(orderId);
+}
+
 export function updateOrderStatus(orderId: number, status: string, note = ""): OrderJson | null {
   const db = getDb();
   const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId) as unknown as
@@ -418,7 +458,7 @@ export function updateOrderStatus(orderId: number, status: string, note = ""): O
   );
   logOrderEvent(orderId, status, note, now);
   const updated = assembleOrder(orderId);
-  if (updated) {
+  if (updated && row.user_id !== null) {
     if (status === "shipped") {
       notify(
         row.user_id,

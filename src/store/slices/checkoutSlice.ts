@@ -11,6 +11,7 @@ interface CheckoutState {
   shippingAddress: ShippingAddress | null;
   coupon: AppliedCoupon | null;
   shippingMethod: string;
+  guestEmail: string;
   success: boolean;
 }
 
@@ -21,6 +22,7 @@ const initialState: CheckoutState = {
   shippingAddress: null,
   coupon: null,
   shippingMethod: "standard",
+  guestEmail: "",
   success: false,
 };
 
@@ -66,6 +68,10 @@ const checkoutSlice = createSlice({
       state.shippingMethod = action.payload;
       persistCheckout(state);
     },
+    setGuestEmail: (state, action) => {
+      state.guestEmail = action.payload;
+      persistCheckout(state);
+    },
     clearCoupon: (state) => {
       state.coupon = null;
       persistCheckout(state);
@@ -75,6 +81,7 @@ const checkoutSlice = createSlice({
       state.error = null;
       state.clientSecret = null;
       state.coupon = null;
+      state.guestEmail = "";
       state.success = false;
       localStorage.removeItem("checkoutState");
     },
@@ -98,6 +105,12 @@ const checkoutSlice = createSlice({
 });
 
 export type { ShippingAddress };
-export const { setShippingAddress, setCoupon, clearCoupon, setShippingMethod, resetCheckout } =
-  checkoutSlice.actions;
+export const {
+  setShippingAddress,
+  setCoupon,
+  clearCoupon,
+  setShippingMethod,
+  setGuestEmail,
+  resetCheckout,
+} = checkoutSlice.actions;
 export default checkoutSlice.reducer;

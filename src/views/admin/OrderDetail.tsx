@@ -82,8 +82,15 @@ const AdminOrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
             Order #{order.id}
           </h1>
           <p className="text-[#7A7A8C] font-body text-sm mt-1">
-            {order.userId ? `Customer #${order.userId}` : ""} ·{" "}
-            {new Date(order.createdAt).toLocaleString()}
+            {order.userId ? (
+              `Customer #${order.userId}`
+            ) : (
+              <>
+                <span data-test="guest-badge">Guest</span> ·{" "}
+                <span data-test="guest-email">{order.guestEmail}</span>
+              </>
+            )}{" "}
+            · {new Date(order.createdAt).toLocaleString()}
           </p>
         </div>
         <select

@@ -11,7 +11,6 @@ const Cart: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
   const { items, totalItems, totalPrice } = useSelector((state: RootState) => state.cart);
-  const { user } = useSelector((state: RootState) => state.auth);
 
   const handleRemoveItem = (productId: number) => {
     dispatch(removeFromCart(productId));
@@ -24,8 +23,7 @@ const Cart: React.FC = () => {
   };
 
   const handleCheckout = () => {
-    if (!user) router.push("/login");
-    else router.push("/checkout");
+    router.push("/checkout");
   };
 
   return (

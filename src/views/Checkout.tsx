@@ -5,12 +5,16 @@ import { useFormik } from "formik";
 import { useDispatch, useSelector } from "react-redux";
 import { useRouter } from "next/navigation";
 import { RootState, AppDispatch } from "../store";
-import { createPaymentIntent, setShippingAddress } from "../store/slices/checkoutSlice";
+import {
+  createPaymentIntent,
+  setShippingAddress,
+  setGuestEmail,
+} from "../store/slices/checkoutSlice";
 import CheckoutForm from "../components/CheckoutForm";
 import CouponForm from "../components/CouponForm";
 import { SHIPPING_METHODS } from "../lib/shipping";
 import { setShippingMethod } from "../store/slices/checkoutSlice";
-import { shippingAddressSchema } from "../utils/schemas/checkoutSchemas";
+import { shippingAddressSchema, guestCheckoutSchema } from "../utils/schemas/checkoutSchemas";
 
 const inputClass =
   "w-full bg-[#13131C] border border-[#252535] text-[#F0EEFF] rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#FF4500] focus:ring-1 focus:ring-[#FF4500] transition-colors placeholder-[#3A3A4A]";
@@ -22,9 +26,17 @@ const Checkout: React.FC = () => {
   const router = useRouter();
 
   const { items, totalPrice } = useSelector((state: RootState) => state.cart);
-  const { clientSecret, isLoading, error, shippingAddress, coupon, shippingMethod } = useSelector(
-    (state: RootState) => state.checkout,
-  );
+  const { user } = useSelector((state: RootState) => state.auth);
+  const {
+    clientSecret,
+    isLoading,
+    error,
+    shippingAddress,
+    coupon,
+    shippingMethod,
+    guestEmail = "",
+  } = useSelector((state: RootState) => state.checkout);
+  const guestEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim());
   const shippingCost =
     coupon?.kind === "freeship"
       ? 0
@@ -51,15 +63,18 @@ const Checkout: React.FC = () => {
 
   const formik = useFormik({
     initialValues: {
+      email: guestEmail,
       street: "",
       city: "",
       state: "",
       zipCode: "",
       country: "",
     },
-    validationSchema: shippingAddressSchema,
+    validationSchema: user ? shippingAddressSchema : guestCheckoutSchema,
     onSubmit: (values) => {
-      dispatch(setShippingAddress(values));
+      const { email, ...address } = values;
+      if (!user) dispatch(setGuestEmail(email.trim().toLowerCase()));
+      dispatch(setShippingAddress(address));
     },
   });
 
@@ -93,7 +108,30 @@ const Checkout: React.FC = () => {
           >
             Shipping Address
           </h2>
-          <form onSubmit={formik.handleSubmit} className="space-y-5">
+          <form onSubmit={formik.handleSubmit} className="space-y-5" noValidate>
+            {!user && (
+              <div>
+                <label htmlFor="email" className={labelClass}>
+                  Email address
+                </label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  data-test="guest-email-input"
+                  value={formik.values.email}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  className={inputClass}
+                  placeholder="you@example.com"
+                />
+                {formik.touched.email && formik.errors.email && (
+                  <p data-test="guest-email-error" className={errorClass}>
+                    {formik.errors.email}
+                  </p>
+                )}
+              </div>
+            )}
             <div>
               <label htmlFor="street" className={labelClass}>
                 Street address
@@ -255,7 +293,13 @@ const Checkout: React.FC = () => {
           </div>
         </div>
 
-        {mounted && clientSecret && (
+        {!user && mounted && !guestEmailValid && (
+          <p data-test="guest-email-hint" className="text-sm text-[#7A7A8C] font-body">
+            Enter a valid email address and save your address to continue to payment.
+          </p>
+        )}
+
+        {mounted && clientSecret && (user || (shippingAddress && guestEmailValid)) && (
           <div className="bg-[#13131C] rounded-2xl border border-[#252535] p-8">
             <h2 className="text-lg font-display font-bold text-[#F0EEFF] mb-6">Payment</h2>
             <CheckoutForm />

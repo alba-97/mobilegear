@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
 import { clearCart } from "../store/slices/cartSlice";
@@ -8,17 +8,29 @@ import { createOrder } from "../store/slices/orderSlice";
 import { RootState, AppDispatch } from "../store";
 import { resetCheckout } from "../store/slices/checkoutSlice";
 import { shippingCost } from "../lib/shipping";
+import { orderService } from "../services/order.service";
+import { Order } from "../interfaces/order";
 
 const CheckoutSuccess: React.FC = () => {
   const router = useRouter();
   const rawParams = useSearchParams();
-  const searchParams = rawParams ?? new URLSearchParams();
+  const searchParams = useMemo(() => rawParams ?? new URLSearchParams(), [rawParams]);
   const dispatch = useDispatch<AppDispatch>();
   const [error, setError] = useState<string | null>(null);
+  const [guestOrder, setGuestOrder] = useState<Order | null>(null);
+  const [guestError, setGuestError] = useState(false);
+  const orderCreatedRef = useRef(false);
   const { items, totalPrice } = useSelector((state: RootState) => state.cart);
-  const { shippingAddress, coupon, shippingMethod } = useSelector(
-    (state: RootState) => state.checkout,
-  );
+  const { user } = useSelector((state: RootState) => state.auth);
+  const {
+    shippingAddress,
+    coupon,
+    shippingMethod,
+    guestEmail = "",
+  } = useSelector((state: RootState) => state.checkout);
+  const orderParam = searchParams.get("order");
+  const tokenParam = searchParams.get("token");
+  const isGuestLink = Boolean(orderParam && tokenParam);
   const discountedTotal =
     Math.round(
       (totalPrice -
@@ -28,6 +40,16 @@ const CheckoutSuccess: React.FC = () => {
     ) / 100;
 
   useEffect(() => {
+    if (!isGuestLink) return;
+    setGuestError(false);
+    orderService
+      .getGuestOrder(Number(orderParam), tokenParam as string)
+      .then((order) => setGuestOrder(order))
+      .catch(() => setGuestError(true));
+  }, [isGuestLink, orderParam, tokenParam]);
+
+  useEffect(() => {
+    if (isGuestLink || orderCreatedRef.current) return;
     const createOrderFromPayment = async () => {
       try {
         const paymentIntentId = searchParams.get("payment_intent");
@@ -43,7 +65,7 @@ const CheckoutSuccess: React.FC = () => {
           return;
         }
 
-        await dispatch(
+        const created = await dispatch(
           createOrder({
             items: items.map((item) => ({
               productId: item.id,
@@ -55,24 +77,119 @@ const CheckoutSuccess: React.FC = () => {
             couponCode: coupon?.code ?? "",
             shippingMethod,
             status: "completed",
+            ...(user ? {} : { guestEmail }),
             shippingAddress,
           }),
         ).unwrap();
 
+        orderCreatedRef.current = true;
         dispatch(clearCart());
         dispatch(resetCheckout());
+
+        if (created.accessToken) {
+          router.replace(
+            `/checkout/success?order=${created.id}&token=${encodeURIComponent(created.accessToken)}`,
+          );
+          return;
+        }
 
         setTimeout(() => {
           router.push("/orders");
         }, 5000);
       } catch (err) {
         console.error("Failed to create order:", err);
-        setError("Failed to create your order. Please contact support.");
+        const fallback = "Failed to create your order. Please contact support.";
+        const message =
+          typeof err === "string" && err && err !== "Failed to create order" ? err : fallback;
+        setError(message);
       }
     };
 
     createOrderFromPayment();
-  }, [dispatch, items, totalPrice, router, rawParams, shippingAddress, coupon, shippingMethod]);
+  }, [
+    dispatch,
+    items,
+    totalPrice,
+    router,
+    rawParams,
+    shippingAddress,
+    coupon,
+    shippingMethod,
+    guestEmail,
+    user,
+    isGuestLink,
+    searchParams,
+    discountedTotal,
+  ]);
+
+  if (isGuestLink) {
+    if (guestError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-[#09090F]">
+          <div className="max-w-md w-full bg-[#13131C] border border-[#252535] rounded-lg p-8 text-center">
+            <h2 data-test="guest-link-error" className="text-2xl font-bold text-[#F0EEFF] mb-4">
+              Order not found or link expired
+            </h2>
+            <p className="text-[#9B9BAD] mb-8">This confirmation link is invalid or has expired.</p>
+            <button
+              data-test="return-to-cart"
+              onClick={() => router.push("/cart")}
+              className="bg-[#FF4500] text-white px-6 py-2 rounded hover:bg-[#FF6B47]"
+            >
+              Return to Cart
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (!guestOrder) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-[#09090F]">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#FF4500]" />
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#09090F] px-4 py-10">
+        <div
+          data-test="guest-confirmation"
+          className="max-w-md w-full bg-[#13131C] border border-[#252535] rounded-lg p-8"
+        >
+          <h2 className="text-2xl font-bold text-[#F0EEFF] mb-2">Order #{guestOrder.id}</h2>
+          <p data-test="guest-order-total" className="text-[#FF4500] font-display font-bold mb-4">
+            ${guestOrder.total.toFixed(2)}
+          </p>
+          {guestOrder.guestEmail && (
+            <p data-test="guest-order-email" className="text-[#9B9BAD] mb-6">
+              Confirmation for {guestOrder.guestEmail}
+            </p>
+          )}
+          <div className="divide-y divide-[#252535] mb-6">
+            {guestOrder.items?.map((item, index) => (
+              <div key={index} className="flex justify-between py-2 text-sm text-[#9B9BAD]">
+                <span>
+                  {item.product?.name || `Product #${item.productId}`} × {item.quantity}
+                </span>
+                <span>${(item.price * item.quantity).toFixed(2)}</span>
+              </div>
+            ))}
+          </div>
+          {guestOrder.shippingAddress && (
+            <div className="text-[#9B9BAD] text-sm">
+              <p>{guestOrder.shippingAddress.street}</p>
+              <p>
+                {guestOrder.shippingAddress.city}, {guestOrder.shippingAddress.state}{" "}
+                {guestOrder.shippingAddress.zipCode}
+              </p>
+              <p>{guestOrder.shippingAddress.country}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (error) {
     return (

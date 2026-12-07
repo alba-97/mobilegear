@@ -121,7 +121,7 @@ describe("Cart - Branch Coverage", () => {
     expect(screen.getByTestId("cart-item")).toBeInTheDocument();
   });
 
-  it("navigates to login when user is null during checkout", () => {
+  it("navigates to checkout when user is null during checkout", () => {
     const mockItem: CartItem = {
       id: 1,
       name: "Test Product",
@@ -138,7 +138,7 @@ describe("Cart - Branch Coverage", () => {
     const checkoutBtn = screen.getByTestId("checkout-btn");
     fireEvent.click(checkoutBtn);
 
-    expect(mockNavigate).toHaveBeenCalledWith("/login");
+    expect(mockNavigate).toHaveBeenCalledWith("/checkout");
   });
 
   it("navigates to checkout when user exists", () => {

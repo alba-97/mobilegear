@@ -27,6 +27,7 @@ const createStore = (shippingAddress: Record<string, string> | null = null) =>
         shippingAddress: shippingAddress as ReturnType<typeof checkoutReducer>["shippingAddress"],
         coupon: null,
         shippingMethod: "standard",
+        guestEmail: "",
         success: false,
       },
     },
