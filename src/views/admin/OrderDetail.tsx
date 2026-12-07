@@ -120,7 +120,13 @@ const AdminOrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
                 className="flex justify-between text-sm"
               >
                 <span className="text-[#9B9BAD] font-body">
-                  {item.product?.name || `Product #${item.productId}`}{" "}
+                  {item.product?.name || `Product #${item.productId}`}
+                  {item.variantLabel ? (
+                    <span data-test="admin-order-item-variant" className="text-[#7A7A8C]">
+                      {" "}
+                      — {item.variantLabel}
+                    </span>
+                  ) : null}{" "}
                   <span className="text-[#7A7A8C]">× {item.quantity}</span>
                 </span>
                 <span className="text-[#F0EEFF] font-body">

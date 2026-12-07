@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { Product } from "../../store/slices/productSlice";
 import { BiSort, BiSortUp, BiSortDown } from "react-icons/bi";
 
@@ -89,13 +90,22 @@ const ProductList: React.FC<ProductListProps> = ({
               </td>
               <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">{product.stock}</td>
               <td className="py-3 px-4">
-                <button
-                  data-test="delete-product"
-                  onClick={() => onDelete(product.id)}
-                  className="text-xs font-body text-[#FF6B47] hover:text-[#FF4500] transition-colors"
-                >
-                  Delete
-                </button>
+                <div className="flex items-center gap-3">
+                  <Link
+                    data-test="manage-variants"
+                    href={`/admin/products/${product.id}/variants`}
+                    className="text-xs font-body text-[#F0EEFF] hover:text-[#FF4500] transition-colors"
+                  >
+                    Variants
+                  </Link>
+                  <button
+                    data-test="delete-product"
+                    onClick={() => onDelete(product.id)}
+                    className="text-xs font-body text-[#FF6B47] hover:text-[#FF4500] transition-colors"
+                  >
+                    Delete
+                  </button>
+                </div>
               </td>
             </tr>
           ))}

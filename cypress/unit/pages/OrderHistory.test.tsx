@@ -207,4 +207,26 @@ describe("OrderHistory", () => {
     );
     expect(await screen.findByText("Unknown")).toBeInTheDocument();
   });
+
+  it("shows the variant label on order items", async () => {
+    const variantOrder = {
+      ...mockOrder,
+      items: [
+        {
+          ...mockOrder.items[0],
+          variantId: 7,
+          variantLabel: "Blue / 256GB",
+        },
+      ],
+    };
+    mockedService.getUserOrders.mockResolvedValue({ orders: [variantOrder] });
+    render(
+      <Provider store={createStore()}>
+        <>
+          <OrderHistory />
+        </>
+      </Provider>,
+    );
+    expect(await screen.findByTestId("order-item-variant")).toHaveTextContent("Blue / 256GB");
+  });
 });

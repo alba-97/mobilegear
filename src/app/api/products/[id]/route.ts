@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getProduct, updateProduct, deleteProduct, type ProductInput } from "@/lib/products";
 import { currentSession } from "@/lib/auth";
+import { VariantError } from "@/lib/variants";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -28,10 +29,17 @@ export async function PUT(request: NextRequest, { params }: Params) {
   }
   const body = (await request.json().catch(() => null)) as Partial<ProductInput> | null;
   const { id: rawId } = await params;
-  const updated = updateProduct(Number(rawId), body ?? {});
-  if (!updated)
-    return NextResponse.json({ message: `Product with id ${rawId} not found` }, { status: 404 });
-  return NextResponse.json(updated);
+  try {
+    const updated = updateProduct(Number(rawId), body ?? {});
+    if (!updated)
+      return NextResponse.json({ message: `Product with id ${rawId} not found` }, { status: 404 });
+    return NextResponse.json(updated);
+  } catch (error) {
+    if (error instanceof VariantError) {
+      return NextResponse.json({ message: error.message }, { status: error.status });
+    }
+    throw error;
+  }
 }
 
 export async function DELETE(_request: NextRequest, { params }: Params) {

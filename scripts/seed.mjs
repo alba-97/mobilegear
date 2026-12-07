@@ -13,6 +13,7 @@ db.exec("PRAGMA foreign_keys = ON;");
 
 db.exec(`
   DROP TABLE IF EXISTS cart_items;
+  DROP TABLE IF EXISTS product_variants;
   DROP TABLE IF EXISTS order_events;
   DROP TABLE IF EXISTS notifications;
   DROP TABLE IF EXISTS returns;
@@ -109,10 +110,26 @@ db.exec(`
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE TABLE product_variants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    sku TEXT NOT NULL,
+    price REAL NOT NULL,
+    stock INTEGER NOT NULL DEFAULT 0,
+    img TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(product_id, sku)
+  );
+  CREATE INDEX idx_product_variants_product_id ON product_variants(product_id);
   CREATE TABLE cart_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
     product_id INTEGER NOT NULL REFERENCES products(id),
+    variant_id INTEGER REFERENCES product_variants(id),
+    variant_label TEXT NOT NULL DEFAULT '',
     quantity INTEGER NOT NULL,
     price REAL NOT NULL,
     created_at TEXT NOT NULL,
@@ -190,9 +207,16 @@ for (const item of productsJson) {
 const insertProduct = db.prepare(
   "INSERT INTO products (name, description, price, category, stock, img, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 );
+const insertVariant = db.prepare(
+  "INSERT INTO product_variants (product_id, name, sku, price, stock, img, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
+);
+const updateAggregate = db.prepare(
+  "UPDATE products SET price = ?, stock = ?, updated_at = ? WHERE id = ?",
+);
 const productIds = [];
 for (const item of productsJson) {
   const description = item.description || `${item.name} - A quality product from ${item.brand}`;
+  const img = urlToFile.get(item.img);
   const id = Number(
     insertProduct.run(
       item.name,
@@ -200,12 +224,64 @@ for (const item of productsJson) {
       item.price,
       item.category,
       item.stock,
-      urlToFile.get(item.img),
+      img,
       stamp,
       stamp,
     ).lastInsertRowid,
   );
-  productIds.push({ id, price: item.price, name: item.name });
+  const variants = [];
+  const defaultId = Number(
+    insertVariant.run(id, "Default", `P${id}-DEFAULT`, item.price, item.stock, img, stamp, stamp)
+      .lastInsertRowid,
+  );
+  variants.push({ id: defaultId, name: "Default", price: item.price, stock: item.stock });
+  if (productIds.length === 0) {
+    // Give the first product two extra options so the manual two-variant check works.
+    variants.push({
+      id: Number(
+        insertVariant.run(
+          id,
+          "Midnight Blue / 256GB",
+          `P${id}-BLUE-256`,
+          Math.round((item.price + 49) * 100) / 100,
+          4,
+          img,
+          stamp,
+          stamp,
+        ).lastInsertRowid,
+      ),
+      name: "Midnight Blue / 256GB",
+      price: Math.round((item.price + 49) * 100) / 100,
+      stock: 4,
+    });
+    variants.push({
+      id: Number(
+        insertVariant.run(
+          id,
+          "Graphite / 512GB",
+          `P${id}-GRAPHITE-512`,
+          Math.round((item.price + 129) * 100) / 100,
+          3,
+          img,
+          stamp,
+          stamp,
+        ).lastInsertRowid,
+      ),
+      name: "Graphite / 512GB",
+      price: Math.round((item.price + 129) * 100) / 100,
+      stock: 3,
+    });
+  }
+  const aggregateStock = variants.reduce((sum, variant) => sum + variant.stock, 0);
+  updateAggregate.run(item.price, aggregateStock, stamp, id);
+  productIds.push({
+    id,
+    price: item.price,
+    name: item.name,
+    defaultVariantId: defaultId,
+    defaultVariantLabel: "Default",
+    variants,
+  });
 }
 
 const insertAddress = db.prepare(
@@ -220,12 +296,17 @@ const insertOrder = db.prepare(
   "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, tracking_ref, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '', 0, '', ?, ?)",
 );
 const insertItem = db.prepare(
-  "INSERT INTO cart_items (order_id, product_id, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+  "INSERT INTO cart_items (order_id, product_id, variant_id, variant_label, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 );
 const insertEvent = db.prepare(
   "INSERT INTO order_events (order_id, status, note, created_at) VALUES (?, ?, ?, ?)",
 );
-const decrement = db.prepare("UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ?");
+const decrementProduct = db.prepare(
+  "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ?",
+);
+const decrementVariant = db.prepare(
+  "UPDATE product_variants SET stock = stock - ?, updated_at = ? WHERE id = ?",
+);
 
 const orders = [
   {
@@ -284,15 +365,19 @@ for (const order of orders) {
     insertEvent.run(orderId, order.status, "Status updated by store", order.day);
   }
   for (const [index, qty] of order.items) {
+    const product = productIds[index];
     insertItem.run(
       orderId,
-      productIds[index].id,
+      product.id,
+      product.defaultVariantId,
+      product.defaultVariantLabel,
       qty,
-      productIds[index].price,
+      product.price,
       order.day,
       order.day,
     );
-    decrement.run(qty, order.day, productIds[index].id);
+    decrementVariant.run(qty, order.day, product.defaultVariantId);
+    decrementProduct.run(qty, order.day, product.id);
   }
 }
 
@@ -303,6 +388,8 @@ const returnItems1 = JSON.stringify([
   {
     productId: productIds[6].id,
     productName: productIds[6].name,
+    variantId: productIds[6].defaultVariantId,
+    variantLabel: productIds[6].defaultVariantLabel,
     quantity: 1,
     price: productIds[6].price,
   },
@@ -321,6 +408,8 @@ const returnItems2 = JSON.stringify([
   {
     productId: productIds[9].id,
     productName: productIds[9].name,
+    variantId: productIds[9].defaultVariantId,
+    variantLabel: productIds[9].defaultVariantLabel,
     quantity: 1,
     price: productIds[9].price,
   },

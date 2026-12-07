@@ -184,7 +184,8 @@ const AdminDashboard: React.FC = () => {
                       {order.items?.map((item, i) => (
                         <div key={i} className="flex justify-between text-sm">
                           <span className="text-[#9B9BAD] font-body">
-                            {item.product?.name || `Product #${item.productId}`} × {item.quantity}
+                            {item.product?.name || `Product #${item.productId}`}
+                            {item.variantLabel ? ` — ${item.variantLabel}` : ""} × {item.quantity}
                           </span>
                           <span className="text-[#F0EEFF] font-body">
                             ${(item.price * item.quantity).toFixed(2)}

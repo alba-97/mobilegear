@@ -80,4 +80,44 @@ describe("ReturnRequestForm", () => {
       reason: "This cable never worked properly",
     });
   });
+
+  it("sends the variant id when the order line has one", async () => {
+    const variantOrder = {
+      ...mockOrder,
+      items: [
+        { productId: 1, variantId: 7, variantLabel: "Blue", quantity: 2, price: 49 },
+        { productId: 1, variantId: 8, variantLabel: "Black", quantity: 1, price: 49 },
+      ],
+    } as unknown as Order;
+    mockedService.request.mockResolvedValue({
+      id: 10,
+      orderId: 1,
+      userId: 2,
+      userEmail: "user@test.com",
+      status: "requested",
+      reason: "This cable never worked properly",
+      items: [],
+      totalRefund: 49,
+      createdAt: "2026-02-10T10:00:00.000Z",
+      updatedAt: "2026-02-10T10:00:00.000Z",
+    });
+    const store = configureStore({ reducer: { returns: returnsReducer } });
+    render(
+      <Provider store={store}>
+        <ReturnRequestForm order={variantOrder} onDone={vi.fn()} />
+      </Provider>,
+    );
+
+    expect(screen.getAllByTestId("return-item")).toHaveLength(2);
+    fireEvent.click(screen.getAllByTestId("return-item-check")[1]);
+    fireEvent.change(screen.getByTestId("return-reason"), {
+      target: { value: "The black one stopped charging" },
+    });
+    fireEvent.click(screen.getByTestId("return-submit"));
+
+    expect(mockedService.request).toHaveBeenCalledWith(1, {
+      items: [{ productId: 1, variantId: 8, quantity: 1 }],
+      reason: "The black one stopped charging",
+    });
+  });
 });

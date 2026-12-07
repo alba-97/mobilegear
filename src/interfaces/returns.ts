@@ -3,6 +3,8 @@ export type ReturnStatus = "requested" | "approved" | "rejected" | "refunded";
 export interface ReturnItem {
   productId: number;
   productName: string;
+  variantId?: number;
+  variantLabel?: string;
   quantity: number;
   price: number;
 }
@@ -21,6 +23,6 @@ export interface ReturnRequest {
 }
 
 export interface ReturnRequestInput {
-  items: Array<{ productId: number; quantity: number }>;
+  items: Array<{ productId: number; variantId?: number; quantity: number }>;
   reason: string;
 }

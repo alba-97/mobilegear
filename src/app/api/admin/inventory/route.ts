@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { updateProduct } from "@/lib/products";
+import { getProduct } from "@/lib/products";
+import { defaultVariant, restockVariant } from "@/lib/variants";
 import { currentSession } from "@/lib/auth";
 
 export const LOW_STOCK_THRESHOLD = 5;
@@ -84,10 +85,12 @@ export async function POST(request: NextRequest) {
   if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 10000) {
     return NextResponse.json({ message: "Quantity must be between 1 and 10000" }, { status: 400 });
   }
-  const db = getDb();
-  const row = db.prepare("SELECT stock FROM products WHERE id = ?").get(productId) as unknown as
-    { stock: number } | undefined;
-  if (!row) return NextResponse.json({ message: "Product not found" }, { status: 404 });
-  const updated = updateProduct(productId, { stock: row.stock + quantity });
-  return NextResponse.json({ product: updated, added: quantity });
+  const product = getProduct(productId);
+  if (!product) return NextResponse.json({ message: "Product not found" }, { status: 404 });
+  const variant = defaultVariant(productId);
+  if (!variant) {
+    return NextResponse.json({ message: "Product has no variants" }, { status: 400 });
+  }
+  restockVariant(variant.id, quantity);
+  return NextResponse.json({ product: getProduct(productId), added: quantity });
 }

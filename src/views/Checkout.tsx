@@ -44,6 +44,7 @@ const Checkout: React.FC = () => {
     }
     const cartItems = items.map((item) => ({
       productId: item.id,
+      variantId: item.variantId,
       quantity: item.quantity,
     }));
     dispatch(createPaymentIntent(cartItems));
@@ -272,9 +273,19 @@ const Checkout: React.FC = () => {
           <CouponForm subtotal={totalPrice} />
           <div className="divide-y divide-[#252535]">
             {items.map((item) => (
-              <div key={item.id} className="flex justify-between py-3 text-sm text-[#9B9BAD]">
+              <div
+                key={`${item.id}:${item.variantId ?? 0}`}
+                className="flex justify-between py-3 text-sm text-[#9B9BAD]"
+              >
                 <span data-test="product-name">
-                  {item.name} <span className="text-[#7A7A8C]">× {item.quantity}</span>
+                  {item.name}
+                  {item.variantLabel ? (
+                    <span data-test="checkout-item-variant" className="text-[#7A7A8C]">
+                      {" "}
+                      — {item.variantLabel}
+                    </span>
+                  ) : null}{" "}
+                  <span className="text-[#7A7A8C]">× {item.quantity}</span>
                 </span>
                 <span className="font-medium">${(item.price * item.quantity).toFixed(2)}</span>
               </div>

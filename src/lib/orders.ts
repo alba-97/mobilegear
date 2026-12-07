@@ -1,5 +1,6 @@
 import { getDb } from "./db";
 import { getProduct } from "./products";
+import { getVariant, listVariants, recomputeProductStock } from "./variants";
 import { quoteDiscount, consumeCoupon } from "./coupons";
 import { notify, notifyAdmins } from "./notifications";
 import { shippingMethod } from "./shipping";
@@ -8,6 +9,8 @@ export interface OrderItemJson {
   id: number;
   orderId: number;
   productId: number;
+  variantId: number | null;
+  variantLabel: string;
   quantity: number;
   price: number;
   createdAt: string;
@@ -115,6 +118,8 @@ export function assembleOrder(orderId: number): OrderJson | null {
     id: number;
     order_id: number;
     product_id: number;
+    variant_id: number | null;
+    variant_label: string;
     quantity: number;
     price: number;
     created_at: string;
@@ -154,6 +159,8 @@ export function assembleOrder(orderId: number): OrderJson | null {
         id: item.id,
         orderId: item.order_id,
         productId: item.product_id,
+        variantId: item.variant_id ?? null,
+        variantLabel: item.variant_label ?? "",
         quantity: item.quantity,
         price: item.price,
         createdAt: item.created_at,
@@ -184,8 +191,76 @@ export function assembleOrder(orderId: number): OrderJson | null {
   };
 }
 
+export interface CheckoutItemInput {
+  productId: number;
+  variantId?: number | null;
+  quantity: number;
+  price?: number;
+}
+
+export interface ResolvedCheckoutItem {
+  productId: number;
+  productName: string;
+  variantId: number;
+  variantLabel: string;
+  quantity: number;
+  price: number;
+  subtotal: number;
+}
+
+/**
+ * Resolve each cart line against the database. The client price is ignored and
+ * a missing variantId only resolves when the product has exactly one active
+ * variant. Shared by payment-intent and order creation.
+ */
+export function resolveCheckoutItems(items: CheckoutItemInput[]): ResolvedCheckoutItem[] {
+  if (!items || !Array.isArray(items) || items.length === 0) {
+    throw new ShopError(400, "Invalid items array");
+  }
+  return items.map((item) => {
+    if (!Number.isInteger(item.productId) || item.productId <= 0) {
+      throw new ShopError(400, `Product with id ${item.productId} not found`);
+    }
+    const product = getProduct(item.productId);
+    if (!product) {
+      throw new ShopError(400, `Product with id ${item.productId} not found`);
+    }
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
+    }
+    let variant;
+    if (item.variantId !== undefined && item.variantId !== null) {
+      if (!Number.isInteger(item.variantId) || item.variantId <= 0) {
+        throw new ShopError(400, `Invalid variant for product ${item.productId}`);
+      }
+      variant = getVariant(item.variantId);
+      if (!variant || variant.productId !== item.productId) {
+        throw new ShopError(400, `Invalid variant for product ${item.productId}`);
+      }
+      if (!variant.active) throw new ShopError(400, "Variant is not available");
+    } else {
+      const active = listVariants(item.productId, { activeOnly: true });
+      if (active.length > 1) throw new ShopError(400, "Variant required");
+      if (active.length === 0) throw new ShopError(400, "Variant is not available");
+      variant = active[0];
+    }
+    if (variant.stock < item.quantity) {
+      throw new ShopError(400, `Insufficient stock for product ${item.productId}`);
+    }
+    return {
+      productId: item.productId,
+      productName: product.name,
+      variantId: variant.id,
+      variantLabel: variant.name,
+      quantity: item.quantity,
+      price: variant.price,
+      subtotal: Math.round(variant.price * item.quantity * 100) / 100,
+    };
+  });
+}
+
 export interface CreateOrderInput {
-  items: Array<{ productId: number; quantity: number; price?: number }>;
+  items: CheckoutItemInput[];
   totalAmount: number;
   paymentIntentId: string;
   couponCode?: string;
@@ -201,23 +276,10 @@ export interface CreateOrderInput {
 
 export function createOrder(userId: number, input: CreateOrderInput): OrderJson {
   const db = getDb();
-  if (!input.items || !Array.isArray(input.items) || input.items.length === 0) {
-    throw new ShopError(400, "Invalid items array");
-  }
-  for (const item of input.items) {
-    const product = getProduct(item.productId);
-    if (!product) throw new ShopError(400, `Product with id ${item.productId} not found`);
-    if (!item.quantity || item.quantity <= 0)
-      throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
-    if (product.stock < item.quantity)
-      throw new ShopError(400, `Insufficient stock for product ${item.productId}`);
-  }
+  const lines = resolveCheckoutItems(input.items);
   const now = new Date().toISOString();
   const address = input.shippingAddress ?? {};
-  const subtotal = input.items.reduce((sum, item) => {
-    const product = getProduct(item.productId);
-    return sum + (product ? product.price * item.quantity : 0);
-  }, 0);
+  const subtotal = Math.round(lines.reduce((sum, line) => sum + line.subtotal, 0) * 100) / 100;
   let discount = 0;
   let couponCode = "";
   let couponKind = "";
@@ -269,27 +331,37 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
         ).lastInsertRowid,
     );
     const insertItem = db.prepare(
-      "INSERT INTO cart_items (order_id, product_id, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO cart_items (order_id, product_id, variant_id, variant_label, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
-    const decrement = db.prepare(
-      "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ?",
+    const decrementVariant = db.prepare(
+      "UPDATE product_variants SET stock = stock - ?, updated_at = ? WHERE id = ?",
     );
-    for (const item of input.items) {
-      const product = getProduct(item.productId);
-      if (!product) throw new ShopError(400, `Product with id ${item.productId} not found`);
-      insertItem.run(orderId, item.productId, item.quantity, product.price, now, now);
-      decrement.run(item.quantity, now, item.productId);
-      const after = getProduct(item.productId);
-      if (after && after.stock <= 5 && product.stock > 5) {
+    const touchedProducts = new Set<number>();
+    for (const line of lines) {
+      insertItem.run(
+        orderId,
+        line.productId,
+        line.variantId,
+        line.variantLabel,
+        line.quantity,
+        line.price,
+        now,
+        now,
+      );
+      decrementVariant.run(line.quantity, now, line.variantId);
+      touchedProducts.add(line.productId);
+      const after = getVariant(line.variantId);
+      if (after && after.stock <= 5 && after.stock + line.quantity > 5) {
         notifyAdmins(
           "stock_low",
-          `${product.name} is low on stock`,
-          `Only ${after.stock} left in inventory.`,
+          `${line.productName} — ${line.variantLabel} is low on stock`,
+          `Only ${after.stock} left for this variant.`,
           "/admin/inventory",
           now,
         );
       }
     }
+    for (const productId of touchedProducts) recomputeProductStock(productId);
     if (couponCode) consumeCoupon(couponCode);
     logOrderEvent(orderId, "completed", couponCode ? `Coupon ${couponCode} applied` : "", now);
     db.exec("COMMIT;");

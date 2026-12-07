@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
@@ -84,5 +84,56 @@ describe("OrderDetail page", () => {
     await screen.findByTestId("order-detail-heading");
     fireEvent.click(screen.getByTestId("order-detail-buy-again"));
     expect(mockedProducts.getById).toHaveBeenCalledWith(1);
+  });
+
+  it("shows the variant label on order items", async () => {
+    mockedOrders.getById.mockResolvedValue({
+      ...mockOrder,
+      items: [{ productId: 1, variantId: 7, variantLabel: "Graphite", quantity: 2, price: 999 }],
+    });
+    renderWith();
+    expect(await screen.findByTestId("order-detail-variant")).toHaveTextContent("Graphite");
+  });
+
+  it("re-adds the ordered variant on buy again", async () => {
+    mockedOrders.getById.mockResolvedValue({
+      ...mockOrder,
+      items: [{ productId: 1, variantId: 7, variantLabel: "Graphite", quantity: 1, price: 1099 }],
+    });
+    mockedProducts.getById.mockResolvedValue({
+      id: 1,
+      name: "Phone",
+      description: "desc",
+      img: "/img.jpg",
+      price: 999,
+      category: "smartphone",
+      stock: 10,
+      variants: [
+        {
+          id: 7,
+          productId: 1,
+          name: "Graphite",
+          sku: "PHONE-GRAPHITE",
+          price: 1099,
+          stock: 4,
+          img: "/graphite.jpg",
+          active: true,
+        },
+      ],
+      defaultVariantId: 7,
+    });
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <OrderDetail orderId="1" />
+      </Provider>,
+    );
+    await screen.findByTestId("order-detail-heading");
+    fireEvent.click(screen.getByTestId("order-detail-buy-again"));
+    await waitFor(() => {
+      const item = store.getState().cart.items[0];
+      expect(item?.variantId).toBe(7);
+      expect(item?.price).toBe(1099);
+    });
   });
 });

@@ -1,5 +1,18 @@
 import { SortOrder } from "../types/common";
 
+export interface ProductVariant {
+  id: number;
+  productId: number;
+  name: string;
+  sku: string;
+  price: number;
+  stock: number;
+  img: string;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface Product {
   id: number;
   name: string;
@@ -8,6 +21,8 @@ export interface Product {
   price: number;
   category: string;
   stock: number;
+  variants?: ProductVariant[];
+  defaultVariantId?: number | null;
 }
 
 export interface ProductFilters {

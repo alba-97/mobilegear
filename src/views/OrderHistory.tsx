@@ -5,9 +5,9 @@ import { useDispatch, useSelector } from "react-redux";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AppDispatch, RootState } from "../store";
-import { fetchUserOrders } from "../store/slices/orderSlice";
+import { fetchUserOrders, Order } from "../store/slices/orderSlice";
 import { fetchProductById, Product } from "../store/slices/productSlice";
-import { addToCart } from "../store/slices/cartSlice";
+import { addToCart, cartPayloadForProduct } from "../store/slices/cartSlice";
 import OrderTimeline from "../components/OrderTimeline";
 
 const statusStyles: Record<string, string> = {
@@ -28,11 +28,28 @@ const OrderHistory: React.FC = () => {
     dispatch(fetchUserOrders());
   }, [dispatch]);
 
-  const handleBuyAgain = async (productIds: number[]) => {
+  const handleBuyAgain = async (items: Order["items"]) => {
     try {
-      for (const productId of productIds) {
-        const product = (await dispatch(fetchProductById(productId)).unwrap()) as Product;
-        dispatch(addToCart(product));
+      for (const item of items) {
+        const product = (await dispatch(fetchProductById(item.productId)).unwrap()) as Product;
+        const variant =
+          item.variantId != null
+            ? product.variants?.find((entry) => entry.id === item.variantId)
+            : undefined;
+        dispatch(
+          addToCart(
+            variant
+              ? {
+                  ...product,
+                  price: variant.price,
+                  stock: variant.stock,
+                  img: variant.img || product.img,
+                  variantId: variant.id,
+                  variantLabel: variant.name,
+                }
+              : cartPayloadForProduct(product),
+          ),
+        );
       }
       router.push("/cart");
     } catch {
@@ -121,7 +138,13 @@ const OrderHistory: React.FC = () => {
                               className="flex justify-between items-center"
                             >
                               <span className="text-[#9B9BAD] font-body text-sm">
-                                {item.product?.name || `Product #${item.productId}`}{" "}
+                                {item.product?.name || `Product #${item.productId}`}
+                                {item.variantLabel ? (
+                                  <span data-test="order-item-variant" className="text-[#7A7A8C]">
+                                    {" "}
+                                    — {item.variantLabel}
+                                  </span>
+                                ) : null}{" "}
                                 <span className="text-[#7A7A8C]">x {item.quantity}</span>
                               </span>
                               <span className="text-[#F0EEFF] font-body text-sm font-medium">
@@ -182,7 +205,7 @@ const OrderHistory: React.FC = () => {
                     <button
                       data-test="buy-again"
                       type="button"
-                      onClick={() => handleBuyAgain(order.items.map((item) => item.productId))}
+                      onClick={() => handleBuyAgain(order.items)}
                       className="bg-[#1E1E2C] hover:bg-[#252535] border border-[#252535] text-[#F0EEFF] font-body text-xs font-semibold px-4 py-2 rounded-lg transition-colors"
                     >
                       Buy again

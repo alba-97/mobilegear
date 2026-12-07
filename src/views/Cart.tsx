@@ -5,7 +5,13 @@ import { useSelector, useDispatch } from "react-redux";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RootState, AppDispatch } from "../store";
-import { removeFromCart, updateQuantity, clearCart } from "../store/slices/cartSlice";
+import {
+  cartLineKey,
+  removeFromCart,
+  updateQuantity,
+  clearCart,
+  CartItem,
+} from "../store/slices/cartSlice";
 
 const Cart: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -13,13 +19,13 @@ const Cart: React.FC = () => {
   const { items, totalItems, totalPrice } = useSelector((state: RootState) => state.cart);
   const { user } = useSelector((state: RootState) => state.auth);
 
-  const handleRemoveItem = (productId: number) => {
-    dispatch(removeFromCart(productId));
+  const handleRemoveItem = (item: CartItem) => {
+    dispatch(removeFromCart({ productId: item.id, variantId: item.variantId }));
   };
 
-  const handleUpdateQuantity = (productId: number, newQuantity: number) => {
+  const handleUpdateQuantity = (item: CartItem, newQuantity: number) => {
     if (newQuantity > 0) {
-      dispatch(updateQuantity({ id: productId, quantity: newQuantity }));
+      dispatch(updateQuantity({ id: item.id, variantId: item.variantId, quantity: newQuantity }));
     }
   };
 
@@ -52,29 +58,32 @@ const Cart: React.FC = () => {
           <div className="md:col-span-2 space-y-4">
             {items.map((item) => (
               <div
-                key={item.id}
+                key={cartLineKey(item)}
                 data-test={`cart-item`}
-                className="flex items-center bg-[#13131C] border border-[#252535] rounded-lg p-4"
+                className="flex flex-col sm:flex-row sm:items-center bg-[#13131C] border border-[#252535] rounded-lg p-4 gap-4"
               >
-                <img
-                  src={item.img}
-                  alt={item.name}
-                  className="w-24 h-24 object-cover rounded mr-4"
-                />
+                <div className="flex items-center flex-grow gap-4">
+                  <img src={item.img} alt={item.name} className="w-24 h-24 object-cover rounded" />
 
-                <div className="flex-grow">
-                  <h3 data-test="product-name" className="text-lg font-semibold">
-                    {item.name}
-                  </h3>
-                  <p data-test="product-price" className="text-[#7A7A8C]">
-                    ${item.price.toFixed(2)}
-                  </p>
+                  <div className="flex-grow">
+                    <h3 data-test="product-name" className="text-lg font-semibold">
+                      {item.name}
+                    </h3>
+                    {item.variantLabel && (
+                      <p data-test="cart-item-variant" className="text-[#9B9BAD] font-body text-sm">
+                        {item.variantLabel}
+                      </p>
+                    )}
+                    <p data-test="product-price" className="text-[#7A7A8C]">
+                      ${item.price.toFixed(2)}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex items-center space-x-4">
+                <div className="flex items-center gap-4">
                   <button
                     data-test={`quantity-decrement`}
-                    onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}
+                    onClick={() => handleUpdateQuantity(item, item.quantity - 1)}
                     className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors"
                   >
                     -
@@ -82,14 +91,15 @@ const Cart: React.FC = () => {
                   <span data-test="cart-item-qty">{item.quantity}</span>
                   <button
                     data-test={`quantity-increment`}
-                    onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
-                    className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors"
+                    onClick={() => handleUpdateQuantity(item, item.quantity + 1)}
+                    disabled={item.quantity >= item.stock}
+                    className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     +
                   </button>
                   <button
                     data-test={`remove-item`}
-                    onClick={() => handleRemoveItem(item.id)}
+                    onClick={() => handleRemoveItem(item)}
                     className="text-[#FF4500] hover:text-[#FF6B47]"
                   >
                     Remove
