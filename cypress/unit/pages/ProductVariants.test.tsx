@@ -99,11 +99,44 @@ describe("Admin ProductVariants page", () => {
   it("shows a note for a single-variant product", async () => {
     mockedService.getAll.mockResolvedValue({ variants: [defaultVariant] });
     render(<ProductVariants productId="2" />);
-    expect(await screen.findByTestId("variants-simple-note")).toHaveTextContent("Default");
+    expect(await screen.findByTestId("variants-simple-note")).toHaveTextContent("single variant");
   });
 
-  it("shows server errors", async () => {
-    mockedService.create.mockRejectedValue({ response: { data: { message: "SKU exists" } } });
+  it("labels every form field", async () => {
+    render(<ProductVariants productId="2" />);
+    await screen.findByTestId("variants-table");
+    expect(screen.getByLabelText("Name")).toBe(screen.getByTestId("variant-name-input"));
+    expect(screen.getByLabelText("SKU")).toBe(screen.getByTestId("variant-sku-input"));
+    expect(screen.getByLabelText("Price")).toBe(screen.getByTestId("variant-price-input"));
+    expect(screen.getByLabelText("Stock")).toBe(screen.getByTestId("variant-stock-input"));
+    expect(screen.getByLabelText("Image URL")).toBe(screen.getByTestId("variant-img-input"));
+  });
+
+  it("hints when Default becomes customer-facing", async () => {
+    render(<ProductVariants productId="2" />);
+    expect(await screen.findByTestId("variants-rename-hint")).toHaveTextContent("Rename");
+  });
+
+  it("reactivates an inactive variant", async () => {
+    mockedService.getAll.mockResolvedValue({
+      variants: [defaultVariant, { ...blueVariant, active: false }],
+    });
+    mockedService.update.mockResolvedValue({ ...blueVariant, active: true });
+    render(<ProductVariants productId="2" />);
+    await screen.findByTestId("variants-table");
+
+    fireEvent.click(screen.getByTestId("activate-variant"));
+
+    await waitFor(() => {
+      expect(mockedService.update).toHaveBeenCalledWith(2, 5, { active: true });
+    });
+  });
+
+  it("shows save errors next to the form with an alert role", async () => {
+    mockedService.create.mockRejectedValue({
+      isAxiosError: true,
+      response: { data: { message: "SKU exists" } },
+    });
     render(<ProductVariants productId="2" />);
     await screen.findByTestId("variants-table");
 
@@ -113,6 +146,8 @@ describe("Admin ProductVariants page", () => {
     fireEvent.change(screen.getByTestId("variant-stock-input"), { target: { value: "1" } });
     fireEvent.submit(screen.getByTestId("variant-form"));
 
-    expect(await screen.findByTestId("variants-error")).toHaveTextContent("Request failed");
+    const error = await screen.findByTestId("variant-form-error");
+    expect(error).toHaveTextContent("SKU exists");
+    expect(error).toHaveAttribute("role", "alert");
   });
 });

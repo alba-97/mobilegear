@@ -55,8 +55,16 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
     ? selectedProduct.variants
     : undefined;
   const activeVariants = (variantData ?? []).filter((variant) => variant.active);
+  const inStockVariants = activeVariants.filter((variant) => variant.stock > 0);
+  const defaultChoice = activeVariants.find(
+    (variant) => variant.id === selectedProduct.defaultVariantId && variant.stock > 0,
+  );
   const selectedVariant =
-    activeVariants.find((variant) => variant.id === selectedVariantId) ?? activeVariants[0] ?? null;
+    activeVariants.find((variant) => variant.id === selectedVariantId) ??
+    defaultChoice ??
+    inStockVariants[0] ??
+    activeVariants[0] ??
+    null;
   const hasVariants = variantData !== undefined;
   const unavailable = hasVariants && !selectedVariant;
 
@@ -79,7 +87,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
           stock: selectedVariant.stock,
           img: selectedVariant.img || selectedProduct.img,
           variantId: selectedVariant.id,
-          variantLabel: selectedVariant.name,
+          variantLabel: activeVariants.length > 1 ? selectedVariant.name : "",
         }
       : selectedProduct;
     for (let i = 0; i < quantity; i++) dispatch(addToCart(payload));
@@ -138,28 +146,38 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
 
             {activeVariants.length > 1 && (
               <div data-test="variant-selector" className="space-y-2">
-                <p className="font-body text-xs font-medium text-[#7A7A8C] uppercase tracking-wider">
+                <p
+                  id="variant-options-label"
+                  className="font-body text-xs font-medium text-[#7A7A8C] uppercase tracking-wider"
+                >
                   Options
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div
+                  role="group"
+                  aria-labelledby="variant-options-label"
+                  className="flex flex-wrap gap-2"
+                >
                   {activeVariants.map((variant) => {
                     const isSelected = selectedVariant?.id === variant.id;
+                    const isOutOfStock = variant.stock === 0;
                     return (
                       <button
                         key={variant.id}
                         data-test={`variant-option-${variant.id}`}
                         type="button"
                         aria-pressed={isSelected}
-                        disabled={variant.stock === 0}
-                        onClick={() => chooseVariant(variant.id)}
-                        className={`px-4 py-2 rounded-lg border font-body text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                        aria-disabled={isOutOfStock}
+                        onClick={() => {
+                          if (!isOutOfStock) chooseVariant(variant.id);
+                        }}
+                        className={`px-4 py-2 rounded-lg border font-body text-sm transition-colors ${
                           isSelected
                             ? "border-[#FF4500] bg-[#FF4500]/10 text-[#F0EEFF]"
                             : "border-[#252535] text-[#9B9BAD] hover:border-[#FF4500]/40"
-                        }`}
+                        } ${isOutOfStock ? "cursor-not-allowed" : ""}`}
                       >
                         {variant.name}
-                        {variant.stock === 0 && (
+                        {isOutOfStock && (
                           <span className="ml-2 text-[#FF4500] text-xs">out of stock</span>
                         )}
                       </button>

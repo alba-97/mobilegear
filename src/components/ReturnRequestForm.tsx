@@ -5,13 +5,14 @@ import { useDispatch } from "react-redux";
 import { AppDispatch } from "../store";
 import { requestReturn } from "../store/slices/returnsSlice";
 import { Order } from "../store/slices/orderSlice";
+import { displayVariantLabel } from "../utils/variantLabel";
 
 interface ReturnLine {
   key: string;
   productId: number;
   variantId?: number;
   name: string;
-  variantLabel?: string;
+  variantLabel: string;
   quantity: number;
 }
 
@@ -31,7 +32,7 @@ const ReturnRequestForm: React.FC<{ order: Order; onDone: () => void }> = ({ ord
     productId: item.productId,
     variantId: item.variantId ?? undefined,
     name: item.product?.name || `Product #${item.productId}`,
-    variantLabel: item.variantLabel || undefined,
+    variantLabel: displayVariantLabel(item.variantLabel, item.product?.variants?.length),
     quantity: item.quantity,
   }));
 
@@ -116,7 +117,7 @@ const ReturnRequestForm: React.FC<{ order: Order; onDone: () => void }> = ({ ord
                   onChange={(e) => setQty(line, Number(e.target.value))}
                   onClick={(e) => e.stopPropagation()}
                   className="w-16 bg-[#09090F] border border-[#252535] text-[#F0EEFF] rounded-lg px-2 py-1 font-body text-xs focus:outline-none focus:border-[#FF4500]"
-                  aria-label={`Quantity for product ${line.productId}`}
+                  aria-label={`Quantity for ${line.name}${line.variantLabel ? ` — ${line.variantLabel}` : ""}`}
                 />
               )}
             </label>

@@ -5,6 +5,7 @@ import {
   listVariants,
   recomputeProductStock,
   updateVariant,
+  VariantError,
   type VariantJson,
 } from "./variants";
 
@@ -225,18 +226,26 @@ export function updateProduct(id: number, input: Partial<ProductInput>): Product
   const next = { ...existing, ...input };
   const now = new Date().toISOString();
   const fallback = defaultVariant(id);
+  const variantCount = listVariants(id).length;
+  if (variantCount > 1 && (input.price !== undefined || input.stock !== undefined)) {
+    throw new VariantError(
+      409,
+      "Product has multiple variants; update price or stock through the variant endpoints",
+    );
+  }
+  const variantUpdate: { price?: number; stock?: number; img?: string } = {};
+  if (input.price !== undefined) variantUpdate.price = input.price;
+  if (input.stock !== undefined) variantUpdate.stock = input.stock;
+  // For multi-variant products the image is product-level only; never overwrite
+  // a per-variant image from the legacy product form.
+  if (input.img !== undefined && variantCount <= 1) variantUpdate.img = input.img;
   db.exec("BEGIN;");
   try {
     db.prepare(
       "UPDATE products SET name = ?, description = ?, category = ?, img = ?, updated_at = ? WHERE id = ?",
     ).run(next.name, next.description, next.category, next.img, now, id);
-    if (fallback) {
-      updateVariant(
-        id,
-        fallback.id,
-        { price: next.price, stock: next.stock, img: next.img },
-        { transaction: false },
-      );
+    if (fallback && Object.keys(variantUpdate).length > 0) {
+      updateVariant(id, fallback.id, variantUpdate, { transaction: false });
     }
     recomputeProductStock(id);
     db.exec("COMMIT;");

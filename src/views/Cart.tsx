@@ -12,6 +12,7 @@ import {
   clearCart,
   CartItem,
 } from "../store/slices/cartSlice";
+import { displayVariantLabel } from "../utils/variantLabel";
 
 const Cart: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -56,57 +57,75 @@ const Cart: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="md:col-span-2 space-y-4">
-            {items.map((item) => (
-              <div
-                key={cartLineKey(item)}
-                data-test={`cart-item`}
-                className="flex flex-col sm:flex-row sm:items-center bg-[#13131C] border border-[#252535] rounded-lg p-4 gap-4"
-              >
-                <div className="flex items-center flex-grow gap-4">
-                  <img src={item.img} alt={item.name} className="w-24 h-24 object-cover rounded" />
+            {items.map((item) => {
+              const variantLabel = displayVariantLabel(item.variantLabel, item.variants?.length);
+              return (
+                <div
+                  key={cartLineKey(item)}
+                  data-test={`cart-item`}
+                  className="flex flex-col sm:flex-row sm:items-center bg-[#13131C] border border-[#252535] rounded-lg p-4 gap-4"
+                >
+                  <div className="flex items-center flex-grow gap-4">
+                    <img
+                      src={item.img}
+                      alt={item.name}
+                      className="w-24 h-24 object-cover rounded"
+                    />
 
-                  <div className="flex-grow">
-                    <h3 data-test="product-name" className="text-lg font-semibold">
-                      {item.name}
-                    </h3>
-                    {item.variantLabel && (
-                      <p data-test="cart-item-variant" className="text-[#9B9BAD] font-body text-sm">
-                        {item.variantLabel}
+                    <div className="flex-grow">
+                      <h3 data-test="product-name" className="text-lg font-semibold">
+                        {item.name}
+                      </h3>
+                      {variantLabel && (
+                        <p
+                          data-test="cart-item-variant"
+                          className="text-[#9B9BAD] font-body text-sm"
+                        >
+                          {variantLabel}
+                        </p>
+                      )}
+                      <p data-test="product-price" className="text-[#7A7A8C]">
+                        ${item.price.toFixed(2)}
                       </p>
-                    )}
-                    <p data-test="product-price" className="text-[#7A7A8C]">
-                      ${item.price.toFixed(2)}
-                    </p>
+                      {item.quantity >= item.stock && (
+                        <p data-test="cart-stock-cap" className="text-xs text-amber-400 font-body">
+                          Only {item.stock} left
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    <button
+                      data-test={`quantity-decrement`}
+                      aria-label={`Decrease quantity of ${item.name}${variantLabel ? ` — ${variantLabel}` : ""}`}
+                      onClick={() => handleUpdateQuantity(item, item.quantity - 1)}
+                      className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors"
+                    >
+                      -
+                    </button>
+                    <span data-test="cart-item-qty">{item.quantity}</span>
+                    <button
+                      data-test={`quantity-increment`}
+                      aria-label={`Increase quantity of ${item.name}${variantLabel ? ` — ${variantLabel}` : ""}`}
+                      onClick={() => handleUpdateQuantity(item, item.quantity + 1)}
+                      disabled={item.quantity >= item.stock}
+                      className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      +
+                    </button>
+                    <button
+                      data-test={`remove-item`}
+                      aria-label={`Remove ${item.name}${variantLabel ? ` — ${variantLabel}` : ""}`}
+                      onClick={() => handleRemoveItem(item)}
+                      className="text-[#FF4500] hover:text-[#FF6B47]"
+                    >
+                      Remove
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-4">
-                  <button
-                    data-test={`quantity-decrement`}
-                    onClick={() => handleUpdateQuantity(item, item.quantity - 1)}
-                    className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors"
-                  >
-                    -
-                  </button>
-                  <span data-test="cart-item-qty">{item.quantity}</span>
-                  <button
-                    data-test={`quantity-increment`}
-                    onClick={() => handleUpdateQuantity(item, item.quantity + 1)}
-                    disabled={item.quantity >= item.stock}
-                    className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    +
-                  </button>
-                  <button
-                    data-test={`remove-item`}
-                    onClick={() => handleRemoveItem(item)}
-                    className="text-[#FF4500] hover:text-[#FF6B47]"
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="bg-[#13131C] border border-[#252535] rounded-lg p-6">

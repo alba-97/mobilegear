@@ -195,6 +195,55 @@ describe("aggregate recompute", () => {
     expect(product.stock).toBe(13);
   });
 
+  it("does not inflate the default variant on a partial product update", () => {
+    const productId = addProduct("Phone", 100, 5);
+    dbModule.backfillDefaultVariants(dbModule.getDb());
+    variants.createVariant(productId, {
+      name: "Blue",
+      sku: "BLUE-PARTIAL",
+      price: 120,
+      stock: 10,
+    });
+    const before = variants.listVariants(productId).map((variant) => variant.stock);
+
+    const updated = products.updateProduct(productId, { name: "Renamed Phone" })!;
+    const after = variants.listVariants(productId).map((variant) => variant.stock);
+
+    expect(updated.name).toBe("Renamed Phone");
+    expect(after).toEqual(before);
+    expect(updated.stock).toBe(15);
+  });
+
+  it("rejects legacy price or stock changes for a multi-variant product", () => {
+    const productId = addProduct("Phone", 100, 5);
+    dbModule.backfillDefaultVariants(dbModule.getDb());
+    variants.createVariant(productId, {
+      name: "Blue",
+      sku: "BLUE-409",
+      price: 120,
+      stock: 10,
+    });
+
+    let status = 0;
+    try {
+      products.updateProduct(productId, { stock: 99 });
+    } catch (error) {
+      status = (error as InstanceType<typeof variants.VariantError>).status;
+    }
+    expect(status).toBe(409);
+    expect(products.getProduct(productId)?.stock).toBe(15);
+  });
+
+  it("still applies a legacy stock change to a single-variant product", () => {
+    const productId = addProduct("Phone", 100, 5);
+    dbModule.backfillDefaultVariants(dbModule.getDb());
+
+    products.updateProduct(productId, { stock: 8 });
+
+    expect(products.getProduct(productId)?.stock).toBe(8);
+    expect(variants.listVariants(productId)[0].stock).toBe(8);
+  });
+
   it("restockVariant updates both the variant and the product aggregate", () => {
     const productId = addProduct("Phone", 100, 5);
     dbModule.backfillDefaultVariants(dbModule.getDb());

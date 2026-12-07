@@ -88,7 +88,12 @@ const ProductList: React.FC<ProductListProps> = ({
               >
                 ${product.price.toFixed(2)}
               </td>
-              <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">{product.stock}</td>
+              <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">
+                {product.stock}
+                {(product.variants?.length ?? 0) > 1 && (
+                  <span className="ml-1 text-[#7A7A8C]">· {product.variants?.length} variants</span>
+                )}
+              </td>
               <td className="py-3 px-4">
                 <div className="flex items-center gap-3">
                   <Link

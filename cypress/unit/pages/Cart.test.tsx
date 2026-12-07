@@ -255,4 +255,29 @@ describe("Cart - variants", () => {
     expect(screen.getAllByTestId("cart-item")).toHaveLength(1);
     expect(screen.getByTestId("cart-item-variant")).toHaveTextContent("Black");
   });
+
+  it("hides the internal Default placeholder label", () => {
+    renderWithProviders(createStore([variantLine(11, "Default", 1)]));
+    expect(screen.queryByTestId("cart-item-variant")).not.toBeInTheDocument();
+  });
+
+  it("hides the label when the product has a single active variant", () => {
+    const line = {
+      ...variantLine(11, "Blue", 1),
+      variants: [
+        {
+          id: 11,
+          productId: 1,
+          name: "Blue",
+          sku: "PHONE-BLUE",
+          price: 111,
+          stock: 3,
+          img: "/phone.jpg",
+          active: true,
+        },
+      ],
+    };
+    renderWithProviders(createStore([line]));
+    expect(screen.queryByTestId("cart-item-variant")).not.toBeInTheDocument();
+  });
 });

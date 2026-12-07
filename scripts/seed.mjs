@@ -230,11 +230,12 @@ for (const item of productsJson) {
     ).lastInsertRowid,
   );
   const variants = [];
+  const defaultName = productIds.length === 0 ? "Midnight Blue / 128GB" : "Default";
   const defaultId = Number(
-    insertVariant.run(id, "Default", `P${id}-DEFAULT`, item.price, item.stock, img, stamp, stamp)
+    insertVariant.run(id, defaultName, `P${id}-DEFAULT`, item.price, item.stock, img, stamp, stamp)
       .lastInsertRowid,
   );
-  variants.push({ id: defaultId, name: "Default", price: item.price, stock: item.stock });
+  variants.push({ id: defaultId, name: defaultName, price: item.price, stock: item.stock });
   if (productIds.length === 0) {
     // Give the first product two extra options so the manual two-variant check works.
     variants.push({
@@ -279,7 +280,7 @@ for (const item of productsJson) {
     price: item.price,
     name: item.name,
     defaultVariantId: defaultId,
-    defaultVariantLabel: "Default",
+    defaultVariantLabel: defaultName,
     variants,
   });
 }

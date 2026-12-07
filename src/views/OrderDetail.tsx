@@ -7,6 +7,7 @@ import { RootState, AppDispatch } from "../store";
 import { fetchOrderById } from "../store/slices/orderSlice";
 import { addToCart, cartPayloadForProduct } from "../store/slices/cartSlice";
 import { fetchProductById, Product } from "../store/slices/productSlice";
+import { displayVariantLabel } from "../utils/variantLabel";
 import OrderTimeline from "../components/OrderTimeline";
 import ReturnRequestForm from "../components/ReturnRequestForm";
 
@@ -24,6 +25,7 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
   const { currentOrder, isLoading, error } = useSelector((state: RootState) => state.orders);
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [returnSent, setReturnSent] = useState(false);
+  const [buyAgainError, setBuyAgainError] = useState<string | null>(null);
 
   useEffect(() => {
     dispatch(fetchOrderById(Number(orderId)));
@@ -31,25 +33,35 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
 
   const handleBuyAgain = async () => {
     if (!currentOrder) return;
+    const unavailable: string[] = [];
     try {
       for (const item of currentOrder.items) {
         const product = (await dispatch(fetchProductById(item.productId)).unwrap()) as Product;
-        const variant =
-          item.variantId != null
-            ? product.variants?.find((entry) => entry.id === item.variantId)
-            : undefined;
-        const payload = variant
-          ? {
-              ...product,
-              price: variant.price,
-              stock: variant.stock,
-              img: variant.img || product.img,
-              variantId: variant.id,
-              variantLabel: variant.name,
-            }
-          : cartPayloadForProduct(product);
+        if (item.variantId != null) {
+          const variant = product.variants?.find((entry) => entry.id === item.variantId);
+          if (!variant) {
+            unavailable.push(item.variantLabel?.trim() || `Product #${item.productId}`);
+            continue;
+          }
+          const payload = {
+            ...product,
+            price: variant.price,
+            stock: variant.stock,
+            img: variant.img || product.img,
+            variantId: variant.id,
+            variantLabel: (product.variants?.length ?? 0) > 1 ? variant.name : "",
+          };
+          for (let i = 0; i < item.quantity; i++) dispatch(addToCart(payload));
+          continue;
+        }
+        const payload = cartPayloadForProduct(product);
         for (let i = 0; i < item.quantity; i++) dispatch(addToCart(payload));
       }
+      setBuyAgainError(
+        unavailable.length > 0
+          ? unavailable.map((label) => `${label} is no longer available`).join(". ")
+          : null,
+      );
     } catch {
       return;
     }
@@ -123,27 +135,33 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
             Items ({order.items.length})
           </h2>
           <div className="space-y-2">
-            {order.items.map((item, index) => (
-              <div
-                key={index}
-                data-test="order-detail-item"
-                className="flex justify-between items-center"
-              >
-                <span className="text-[#9B9BAD] font-body text-sm">
-                  {item.product?.name || `Product #${item.productId}`}
-                  {item.variantLabel ? (
-                    <span data-test="order-detail-variant" className="text-[#7A7A8C]">
-                      {" "}
-                      — {item.variantLabel}
-                    </span>
-                  ) : null}{" "}
-                  <span className="text-[#7A7A8C]">x {item.quantity}</span>
-                </span>
-                <span className="text-[#F0EEFF] font-body text-sm font-medium">
-                  ${(item.price * item.quantity).toFixed(2)}
-                </span>
-              </div>
-            ))}
+            {order.items.map((item, index) => {
+              const variantLabel = displayVariantLabel(
+                item.variantLabel,
+                item.product?.variants?.length,
+              );
+              return (
+                <div
+                  key={index}
+                  data-test="order-detail-item"
+                  className="flex justify-between items-center"
+                >
+                  <span className="text-[#9B9BAD] font-body text-sm">
+                    {item.product?.name || `Product #${item.productId}`}
+                    {variantLabel ? (
+                      <span data-test="order-detail-variant" className="text-[#9B9BAD]">
+                        {" "}
+                        — {variantLabel}
+                      </span>
+                    ) : null}{" "}
+                    <span className="text-[#7A7A8C]">x {item.quantity}</span>
+                  </span>
+                  <span className="text-[#F0EEFF] font-body text-sm font-medium">
+                    ${(item.price * item.quantity).toFixed(2)}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -199,6 +217,15 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
           <OrderTimeline events={order.events ?? []} trackingRef={order.trackingRef} />
         </div>
 
+        {buyAgainError && (
+          <p
+            data-test="buy-again-error"
+            role="alert"
+            className="mb-3 text-center text-sm text-[#FF6B47] font-body"
+          >
+            {buyAgainError}
+          </p>
+        )}
         <button
           data-test="order-detail-buy-again"
           type="button"

@@ -326,6 +326,24 @@ describe("ProductDetail variants", () => {
     expect(screen.queryByTestId("variant-selector")).not.toBeInTheDocument();
   });
 
+  it("does not send a customer-facing label for a single-variant product", async () => {
+    const single: Product = {
+      ...baseProduct,
+      variants: [blueVariant],
+      defaultVariantId: blueVariant.id,
+    };
+    mockedService.getById.mockResolvedValue(single);
+    const store = createStore({ selectedProduct: single });
+    render(
+      <Provider store={store}>
+        <ProductDetail productId="1" />
+      </Provider>,
+    );
+    fireEvent.click(await screen.findByTestId("add-to-cart"));
+    expect(store.getState().cart.items[0].variantId).toBe(blueVariant.id);
+    expect(store.getState().cart.items[0].variantLabel).toBe("");
+  });
+
   it("shows out-of-stock variants as disabled", async () => {
     const withOutOfStock: Product = {
       ...baseProduct,
@@ -338,7 +356,28 @@ describe("ProductDetail variants", () => {
         <ProductDetail productId="1" />
       </Provider>,
     );
-    expect(await screen.findByTestId(`variant-option-${graphiteVariant.id}`)).toBeDisabled();
+    expect(await screen.findByTestId(`variant-option-${graphiteVariant.id}`)).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("selects the first in-stock variant when the default is sold out", async () => {
+    const soldOutDefault: Product = {
+      ...baseProduct,
+      variants: [{ ...blueVariant, stock: 0 }, graphiteVariant],
+      defaultVariantId: blueVariant.id,
+    };
+    mockedService.getById.mockResolvedValue(soldOutDefault);
+    render(
+      <Provider store={createStore({ selectedProduct: soldOutDefault })}>
+        <ProductDetail productId="1" />
+      </Provider>,
+    );
+
+    expect(await screen.findByTestId("product-price")).toHaveTextContent("$1099.00");
+    expect(screen.getByTestId("stock-status")).toHaveTextContent("Only 3 left");
+    expect(screen.getByRole("group", { name: "Options" })).toBeInTheDocument();
   });
 
   it("disables add-to-cart when there is no active variant", async () => {

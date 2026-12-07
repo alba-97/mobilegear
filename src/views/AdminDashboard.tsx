@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import Link from "next/link";
 import { RootState, AppDispatch } from "../store";
 import { fetchAllOrders, updateOrderStatus, Order } from "../store/slices/orderSlice";
 import {
@@ -12,6 +13,8 @@ import {
 } from "../store/slices/productSlice";
 import AdminLayout from "../components/AdminLayout";
 import DashboardOverview from "../components/DashboardOverview";
+import { ProductVariant } from "../interfaces/product";
+import { displayVariantLabel } from "../utils/variantLabel";
 
 interface Product {
   id: number;
@@ -21,6 +24,8 @@ interface Product {
   category: string;
   stock: number;
   img: string;
+  variants?: ProductVariant[];
+  defaultVariantId?: number | null;
 }
 
 const emptyProduct: Product = {
@@ -80,6 +85,11 @@ const AdminDashboard: React.FC = () => {
     setNewProduct(product);
   };
 
+  const editingProductData = editingProduct
+    ? products.find((product) => product.id === editingProduct)
+    : undefined;
+  const editingMultiVariant = (editingProductData?.variants?.length ?? 0) > 1;
+
   const handleUpdateProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
@@ -87,7 +97,9 @@ const AdminDashboard: React.FC = () => {
     dispatch(
       updateProduct({
         id: editingProduct,
-        product: { name, description, price, category, stock, img },
+        product: editingMultiVariant
+          ? { name, description, category, img }
+          : { name, description, price, category, stock, img },
       }),
     );
     setEditingProduct(null);
@@ -181,17 +193,23 @@ const AdminDashboard: React.FC = () => {
                       Items
                     </p>
                     <div className="space-y-1">
-                      {order.items?.map((item, i) => (
-                        <div key={i} className="flex justify-between text-sm">
-                          <span className="text-[#9B9BAD] font-body">
-                            {item.product?.name || `Product #${item.productId}`}
-                            {item.variantLabel ? ` — ${item.variantLabel}` : ""} × {item.quantity}
-                          </span>
-                          <span className="text-[#F0EEFF] font-body">
-                            ${(item.price * item.quantity).toFixed(2)}
-                          </span>
-                        </div>
-                      ))}
+                      {order.items?.map((item, i) => {
+                        const variantLabel = displayVariantLabel(
+                          item.variantLabel,
+                          item.product?.variants?.length,
+                        );
+                        return (
+                          <div key={i} className="flex justify-between text-sm">
+                            <span className="text-[#9B9BAD] font-body">
+                              {item.product?.name || `Product #${item.productId}`}
+                              {variantLabel ? ` — ${variantLabel}` : ""} × {item.quantity}
+                            </span>
+                            <span className="text-[#F0EEFF] font-body">
+                              ${(item.price * item.quantity).toFixed(2)}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                   <div>
@@ -275,35 +293,61 @@ const AdminDashboard: React.FC = () => {
                   Wearables
                 </option>
               </select>
-              <input
-                data-test="product-price"
-                type="number"
-                placeholder="Price"
-                value={newProduct.price || ""}
-                onChange={(e) =>
-                  setNewProduct({
-                    ...newProduct,
-                    price: parseFloat(e.target.value),
-                  })
-                }
-                required
-                step="0.01"
-                className={inputClass}
-              />
-              <input
-                data-test="product-stock"
-                type="number"
-                placeholder="Stock"
-                value={newProduct.stock || ""}
-                onChange={(e) =>
-                  setNewProduct({
-                    ...newProduct,
-                    stock: parseInt(e.target.value),
-                  })
-                }
-                required
-                className={inputClass}
-              />
+              {editingProduct && editingMultiVariant ? (
+                <div
+                  data-test="multi-variant-stock"
+                  className="col-span-2 bg-[#09090F] border border-[#252535] rounded-lg px-4 py-3"
+                >
+                  <p className="text-[#9B9BAD] font-body text-sm">
+                    Total stock across {editingProductData?.variants?.length} options:{" "}
+                    <span className="text-[#F0EEFF] font-semibold">
+                      {editingProductData?.stock}
+                    </span>
+                  </p>
+                  <p className="text-[#7A7A8C] font-body text-xs mt-1">
+                    Price and stock are managed per option.
+                  </p>
+                  <Link
+                    data-test="manage-variants-link"
+                    href={`/admin/products/${editingProduct}/variants`}
+                    className="text-[#FF4500] hover:text-[#FF6B47] font-body text-xs font-semibold mt-2 inline-block"
+                  >
+                    Manage variants →
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <input
+                    data-test="product-price"
+                    type="number"
+                    placeholder="Price"
+                    value={newProduct.price || ""}
+                    onChange={(e) =>
+                      setNewProduct({
+                        ...newProduct,
+                        price: parseFloat(e.target.value),
+                      })
+                    }
+                    required
+                    step="0.01"
+                    className={inputClass}
+                  />
+                  <input
+                    data-test="product-stock"
+                    type="number"
+                    placeholder="Stock"
+                    value={newProduct.stock || ""}
+                    onChange={(e) =>
+                      setNewProduct({
+                        ...newProduct,
+                        stock: parseInt(e.target.value),
+                      })
+                    }
+                    required
+                    className={inputClass}
+                  />
+                </>
+              )}
             </div>
 
             <textarea

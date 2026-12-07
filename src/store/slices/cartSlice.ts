@@ -42,7 +42,7 @@ export function cartPayloadForProduct(product: Product): CartAddPayload {
         stock: variant.stock,
         img: variant.img || product.img,
         variantId: variant.id,
-        variantLabel: variant.name,
+        variantLabel: variants.length > 1 ? variant.name : "",
       };
     }
   }
@@ -65,7 +65,14 @@ const cartSlice = createSlice({
       );
 
       if (existingItem) {
-        const cap = Math.min(existingItem.stock, payload.stock);
+        // Refresh the stored snapshot so the cap follows the latest payload.
+        const priceDifference = payload.price - existingItem.price;
+        if (priceDifference !== 0) {
+          state.totalPrice += priceDifference * existingItem.quantity;
+          existingItem.price = payload.price;
+        }
+        existingItem.stock = payload.stock;
+        const cap = payload.stock;
         if (existingItem.quantity >= cap) return;
         existingItem.quantity += 1;
       } else {

@@ -23,6 +23,17 @@ export interface OrderItemJson {
     category: string;
     stock: number;
     img: string;
+    variants?: Array<{
+      id: number;
+      productId: number;
+      name: string;
+      sku: string;
+      price: number;
+      stock: number;
+      img: string;
+      active: boolean;
+    }>;
+    defaultVariantId?: number | null;
   } | null;
 }
 
@@ -174,6 +185,8 @@ export function assembleOrder(orderId: number): OrderJson | null {
               category: product.category,
               stock: product.stock,
               img: product.img,
+              variants: product.variants,
+              defaultVariantId: product.defaultVariantId,
             }
           : null,
       };
@@ -213,11 +226,36 @@ export interface ResolvedCheckoutItem {
  * a missing variantId only resolves when the product has exactly one active
  * variant. Shared by payment-intent and order creation.
  */
+const MAX_CHECKOUT_LINES = 100;
+
 export function resolveCheckoutItems(items: CheckoutItemInput[]): ResolvedCheckoutItem[] {
   if (!items || !Array.isArray(items) || items.length === 0) {
     throw new ShopError(400, "Invalid items array");
   }
-  return items.map((item) => {
+  if (items.length > MAX_CHECKOUT_LINES) {
+    throw new ShopError(400, `Too many items (max ${MAX_CHECKOUT_LINES})`);
+  }
+
+  // Merge duplicate (product, variant) lines before checking stock, otherwise
+  // two lines of the same variant could each pass the check and oversell it.
+  const merged = new Map<
+    string,
+    {
+      productId: number;
+      productName: string;
+      variantId: number;
+      variantLabel: string;
+      price: number;
+      stock: number;
+      quantity: number;
+    }
+  >();
+
+  for (const raw of items) {
+    if (!raw || typeof raw !== "object") {
+      throw new ShopError(400, "Invalid items array");
+    }
+    const item = raw as CheckoutItemInput;
     if (!Number.isInteger(item.productId) || item.productId <= 0) {
       throw new ShopError(400, `Product with id ${item.productId} not found`);
     }
@@ -244,17 +282,35 @@ export function resolveCheckoutItems(items: CheckoutItemInput[]): ResolvedChecko
       if (active.length === 0) throw new ShopError(400, "Variant is not available");
       variant = active[0];
     }
-    if (variant.stock < item.quantity) {
-      throw new ShopError(400, `Insufficient stock for product ${item.productId}`);
+    const key = `${item.productId}:${variant.id}`;
+    const existing = merged.get(key);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      merged.set(key, {
+        productId: item.productId,
+        productName: product.name,
+        variantId: variant.id,
+        variantLabel: variant.name,
+        price: variant.price,
+        stock: variant.stock,
+        quantity: item.quantity,
+      });
+    }
+  }
+
+  return [...merged.values()].map((line) => {
+    if (line.stock < line.quantity) {
+      throw new ShopError(400, `Insufficient stock for product ${line.productId}`);
     }
     return {
-      productId: item.productId,
-      productName: product.name,
-      variantId: variant.id,
-      variantLabel: variant.name,
-      quantity: item.quantity,
-      price: variant.price,
-      subtotal: Math.round(variant.price * item.quantity * 100) / 100,
+      productId: line.productId,
+      productName: line.productName,
+      variantId: line.variantId,
+      variantLabel: line.variantLabel,
+      quantity: line.quantity,
+      price: line.price,
+      subtotal: Math.round(line.price * line.quantity * 100) / 100,
     };
   });
 }
@@ -292,7 +348,8 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
   const method = shippingMethod(input.shippingMethod);
   const shipCost = couponKind === "freeship" ? 0 : method.cost;
   const expectedTotal = Math.round((subtotal - discount + shipCost) * 100) / 100;
-  if (Math.abs(Number(input.totalAmount) - expectedTotal) > 0.01) {
+  const submittedTotal = Number(input.totalAmount);
+  if (!Number.isFinite(submittedTotal) || Math.abs(submittedTotal - expectedTotal) > 0.01) {
     throw new ShopError(400, "Order total does not match");
   }
   db.exec("BEGIN;");
@@ -334,7 +391,7 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
       "INSERT INTO cart_items (order_id, product_id, variant_id, variant_label, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
     const decrementVariant = db.prepare(
-      "UPDATE product_variants SET stock = stock - ?, updated_at = ? WHERE id = ?",
+      "UPDATE product_variants SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
     );
     const touchedProducts = new Set<number>();
     for (const line of lines) {
@@ -348,7 +405,10 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
         now,
         now,
       );
-      decrementVariant.run(line.quantity, now, line.variantId);
+      const decrement = decrementVariant.run(line.quantity, now, line.variantId, line.quantity);
+      if (Number(decrement.changes) !== 1) {
+        throw new ShopError(400, `Insufficient stock for product ${line.productId}`);
+      }
       touchedProducts.add(line.productId);
       const after = getVariant(line.variantId);
       if (after && after.stock <= 5 && after.stock + line.quantity > 5) {

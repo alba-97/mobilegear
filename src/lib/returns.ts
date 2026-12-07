@@ -130,8 +130,27 @@ export function requestReturn(
     }
   }
 
-  const lines: ReturnItem[] = [];
+  // Aggregate duplicate entries in the same request before checking quantities.
+  const requested = new Map<string, { productId: number; variantId?: number; quantity: number }>();
   for (const item of input.items) {
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
+    }
+    const key = lineKey(item.productId, item.variantId);
+    const existing = requested.get(key);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      requested.set(key, {
+        productId: item.productId,
+        variantId: item.variantId,
+        quantity: item.quantity,
+      });
+    }
+  }
+
+  const lines: ReturnItem[] = [];
+  for (const item of requested.values()) {
     const ordered = order.items.find(
       (entry) =>
         entry.productId === item.productId &&

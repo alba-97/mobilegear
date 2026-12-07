@@ -8,6 +8,7 @@ import { fetchAllOrders, updateOrderStatus, Order } from "../../store/slices/ord
 import AdminLayout from "../../components/AdminLayout";
 import OrderTimeline from "../../components/OrderTimeline";
 import Spinner from "../../components/Spinner";
+import { displayVariantLabel } from "../../utils/variantLabel";
 
 const STATUSES: Array<Order["status"]> = [
   "pending",
@@ -113,27 +114,33 @@ const AdminOrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
             Items
           </h2>
           <div className="space-y-2">
-            {order.items.map((item, index) => (
-              <div
-                key={index}
-                data-test="admin-order-item"
-                className="flex justify-between text-sm"
-              >
-                <span className="text-[#9B9BAD] font-body">
-                  {item.product?.name || `Product #${item.productId}`}
-                  {item.variantLabel ? (
-                    <span data-test="admin-order-item-variant" className="text-[#7A7A8C]">
-                      {" "}
-                      — {item.variantLabel}
-                    </span>
-                  ) : null}{" "}
-                  <span className="text-[#7A7A8C]">× {item.quantity}</span>
-                </span>
-                <span className="text-[#F0EEFF] font-body">
-                  ${(item.price * item.quantity).toFixed(2)}
-                </span>
-              </div>
-            ))}
+            {order.items.map((item, index) => {
+              const variantLabel = displayVariantLabel(
+                item.variantLabel,
+                item.product?.variants?.length,
+              );
+              return (
+                <div
+                  key={index}
+                  data-test="admin-order-item"
+                  className="flex justify-between text-sm"
+                >
+                  <span className="text-[#9B9BAD] font-body">
+                    {item.product?.name || `Product #${item.productId}`}
+                    {variantLabel ? (
+                      <span data-test="admin-order-item-variant" className="text-[#9B9BAD]">
+                        {" "}
+                        — {variantLabel}
+                      </span>
+                    ) : null}{" "}
+                    <span className="text-[#7A7A8C]">× {item.quantity}</span>
+                  </span>
+                  <span className="text-[#F0EEFF] font-body">
+                    ${(item.price * item.quantity).toFixed(2)}
+                  </span>
+                </div>
+              );
+            })}
           </div>
           {order.couponCode && (
             <p className="text-[#3DDC97] font-body text-sm mt-3">

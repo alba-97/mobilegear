@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -8,6 +8,7 @@ import { AppDispatch, RootState } from "../store";
 import { fetchUserOrders, Order } from "../store/slices/orderSlice";
 import { fetchProductById, Product } from "../store/slices/productSlice";
 import { addToCart, cartPayloadForProduct } from "../store/slices/cartSlice";
+import { displayVariantLabel } from "../utils/variantLabel";
 import OrderTimeline from "../components/OrderTimeline";
 
 const statusStyles: Record<string, string> = {
@@ -23,35 +24,46 @@ const OrderHistory: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
   const { orders, isLoading, error } = useSelector((state: RootState) => state.orders);
+  const [buyAgainError, setBuyAgainError] = useState<string | null>(null);
 
   useEffect(() => {
     dispatch(fetchUserOrders());
   }, [dispatch]);
 
   const handleBuyAgain = async (items: Order["items"]) => {
+    const unavailable: string[] = [];
+    let added = false;
     try {
       for (const item of items) {
         const product = (await dispatch(fetchProductById(item.productId)).unwrap()) as Product;
-        const variant =
-          item.variantId != null
-            ? product.variants?.find((entry) => entry.id === item.variantId)
-            : undefined;
-        dispatch(
-          addToCart(
-            variant
-              ? {
-                  ...product,
-                  price: variant.price,
-                  stock: variant.stock,
-                  img: variant.img || product.img,
-                  variantId: variant.id,
-                  variantLabel: variant.name,
-                }
-              : cartPayloadForProduct(product),
-          ),
-        );
+        if (item.variantId != null) {
+          const variant = product.variants?.find((entry) => entry.id === item.variantId);
+          if (!variant) {
+            unavailable.push(item.variantLabel?.trim() || `Product #${item.productId}`);
+            continue;
+          }
+          dispatch(
+            addToCart({
+              ...product,
+              price: variant.price,
+              stock: variant.stock,
+              img: variant.img || product.img,
+              variantId: variant.id,
+              variantLabel: (product.variants?.length ?? 0) > 1 ? variant.name : "",
+            }),
+          );
+          added = true;
+          continue;
+        }
+        dispatch(addToCart(cartPayloadForProduct(product)));
+        added = true;
       }
-      router.push("/cart");
+      if (unavailable.length > 0) {
+        setBuyAgainError(unavailable.map((label) => `${label} is no longer available`).join(". "));
+        return;
+      }
+      setBuyAgainError(null);
+      if (added) router.push("/cart");
     } catch {
       return;
     }
@@ -131,27 +143,33 @@ const OrderHistory: React.FC = () => {
                           Items
                         </h3>
                         <div className="space-y-2">
-                          {order.items.map((item, index) => (
-                            <div
-                              key={index}
-                              data-test={`order-item`}
-                              className="flex justify-between items-center"
-                            >
-                              <span className="text-[#9B9BAD] font-body text-sm">
-                                {item.product?.name || `Product #${item.productId}`}
-                                {item.variantLabel ? (
-                                  <span data-test="order-item-variant" className="text-[#7A7A8C]">
-                                    {" "}
-                                    — {item.variantLabel}
-                                  </span>
-                                ) : null}{" "}
-                                <span className="text-[#7A7A8C]">x {item.quantity}</span>
-                              </span>
-                              <span className="text-[#F0EEFF] font-body text-sm font-medium">
-                                ${(item.price * item.quantity).toFixed(2)}
-                              </span>
-                            </div>
-                          ))}
+                          {order.items.map((item, index) => {
+                            const variantLabel = displayVariantLabel(
+                              item.variantLabel,
+                              item.product?.variants?.length,
+                            );
+                            return (
+                              <div
+                                key={index}
+                                data-test={`order-item`}
+                                className="flex justify-between items-center"
+                              >
+                                <span className="text-[#9B9BAD] font-body text-sm">
+                                  {item.product?.name || `Product #${item.productId}`}
+                                  {variantLabel ? (
+                                    <span data-test="order-item-variant" className="text-[#9B9BAD]">
+                                      {" "}
+                                      — {variantLabel}
+                                    </span>
+                                  ) : null}{" "}
+                                  <span className="text-[#7A7A8C]">x {item.quantity}</span>
+                                </span>
+                                <span className="text-[#F0EEFF] font-body text-sm font-medium">
+                                  ${(item.price * item.quantity).toFixed(2)}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -201,7 +219,16 @@ const OrderHistory: React.FC = () => {
                     </div>
                   </div>
                   <OrderTimeline events={order.events ?? []} trackingRef={order.trackingRef} />
-                  <div className="mt-4 flex justify-end">
+                  <div className="mt-4 flex flex-col items-end gap-2">
+                    {buyAgainError && (
+                      <p
+                        data-test="buy-again-error"
+                        role="alert"
+                        className="text-xs text-[#FF6B47] font-body text-right"
+                      >
+                        {buyAgainError}
+                      </p>
+                    )}
                     <button
                       data-test="buy-again"
                       type="button"

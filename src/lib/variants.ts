@@ -347,6 +347,9 @@ export function restockVariant(
   const manage = options.transaction !== false;
   const current = getVariant(variantId);
   if (!current) return null;
+  if (current.stock + quantity > MAX_VARIANT_STOCK) {
+    fail(`Variant stock cannot exceed ${MAX_VARIANT_STOCK}`);
+  }
   if (manage) db.exec("BEGIN;");
   try {
     db.prepare("UPDATE product_variants SET stock = stock + ?, updated_at = ? WHERE id = ?").run(

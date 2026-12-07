@@ -112,6 +112,48 @@ describe("createOrder with variants", () => {
     expect(products.getProduct(product.id)?.stock).toBe(6);
   });
 
+  it("merges duplicate lines of the same variant and rejects when their sum exceeds stock", () => {
+    const product = buildProduct("Phone", 100, 5);
+    const defaultVariant = product.variants[0];
+
+    expect(() =>
+      orders.createOrder(
+        userId,
+        createOrderPayload(
+          [
+            { productId: product.id, variantId: defaultVariant.id, quantity: 3 },
+            { productId: product.id, variantId: defaultVariant.id, quantity: 3 },
+          ],
+          600,
+        ),
+      ),
+    ).toThrow(/Insufficient stock/);
+
+    expect(variants.getVariant(defaultVariant.id)?.stock).toBe(5);
+    expect(products.getProduct(product.id)?.stock).toBe(5);
+  });
+
+  it("merges duplicate lines of the same variant when their sum fits", () => {
+    const product = buildProduct("Phone", 100, 5);
+    const defaultVariant = product.variants[0];
+
+    const order = orders.createOrder(
+      userId,
+      createOrderPayload(
+        [
+          { productId: product.id, variantId: defaultVariant.id, quantity: 2 },
+          { productId: product.id, variantId: defaultVariant.id, quantity: 1 },
+        ],
+        300,
+      ),
+    );
+
+    expect(order.items).toHaveLength(1);
+    expect(order.items[0].quantity).toBe(3);
+    expect(variants.getVariant(defaultVariant.id)?.stock).toBe(2);
+    expect(products.getProduct(product.id)?.stock).toBe(2);
+  });
+
   it("rejects a variant that belongs to another product", () => {
     const phone = buildProduct("Phone", 100, 5);
     const other = buildProduct("Other", 50, 5);

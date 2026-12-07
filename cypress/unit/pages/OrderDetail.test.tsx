@@ -95,6 +95,47 @@ describe("OrderDetail page", () => {
     expect(await screen.findByTestId("order-detail-variant")).toHaveTextContent("Graphite");
   });
 
+  it("does not substitute a discontinued variant on buy again", async () => {
+    mockedOrders.getById.mockResolvedValue({
+      ...mockOrder,
+      items: [{ productId: 1, variantId: 99, variantLabel: "Graphite", quantity: 1, price: 1099 }],
+    });
+    mockedProducts.getById.mockResolvedValue({
+      id: 1,
+      name: "Phone",
+      description: "desc",
+      img: "/img.jpg",
+      price: 999,
+      category: "smartphone",
+      stock: 10,
+      variants: [
+        {
+          id: 7,
+          productId: 1,
+          name: "Blue",
+          sku: "PHONE-BLUE",
+          price: 999,
+          stock: 5,
+          img: "",
+          active: true,
+        },
+      ],
+      defaultVariantId: 7,
+    });
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <OrderDetail orderId="1" />
+      </Provider>,
+    );
+    await screen.findByTestId("order-detail-heading");
+    fireEvent.click(screen.getByTestId("order-detail-buy-again"));
+    expect(await screen.findByTestId("buy-again-error")).toHaveTextContent(
+      "Graphite is no longer available",
+    );
+    expect(store.getState().cart.items).toHaveLength(0);
+  });
+
   it("re-adds the ordered variant on buy again", async () => {
     mockedOrders.getById.mockResolvedValue({
       ...mockOrder,

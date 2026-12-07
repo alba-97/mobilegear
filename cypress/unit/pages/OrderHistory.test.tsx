@@ -1,13 +1,17 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import orderReducer from "@/store/slices/orderSlice";
+import cartReducer from "@/store/slices/cartSlice";
 import OrderHistory from "@/views/OrderHistory";
 import { orderService } from "@/services/order.service";
+import { productService } from "@/services/product.service";
 
 vi.mock("@/services/order.service");
+vi.mock("@/services/product.service");
 const mockedService = vi.mocked(orderService, true);
+const mockedProducts = vi.mocked(productService, true);
 
 const mockOrder = {
   id: 1,
@@ -50,7 +54,7 @@ const defaultFilters = {
 
 const createStore = (overrides: Record<string, unknown> = {}) =>
   configureStore({
-    reducer: { orders: orderReducer },
+    reducer: { orders: orderReducer, cart: cartReducer },
     preloadedState: {
       orders: {
         orders: [],
@@ -206,6 +210,58 @@ describe("OrderHistory", () => {
       </Provider>,
     );
     expect(await screen.findByText("Unknown")).toBeInTheDocument();
+  });
+
+  it("skips a discontinued variant on buy again and says so", async () => {
+    const variantOrder = {
+      ...mockOrder,
+      items: [
+        {
+          productId: 1,
+          variantId: 99,
+          variantLabel: "Graphite",
+          quantity: 1,
+          price: 1099,
+        },
+      ],
+    };
+    mockedService.getUserOrders.mockResolvedValue({ orders: [variantOrder] });
+    mockedProducts.getById.mockResolvedValue({
+      id: 1,
+      name: "Phone",
+      description: "",
+      img: "",
+      price: 999,
+      category: "smartphone",
+      stock: 10,
+      variants: [
+        {
+          id: 7,
+          productId: 1,
+          name: "Blue",
+          sku: "PHONE-BLUE",
+          price: 999,
+          stock: 5,
+          img: "",
+          active: true,
+        },
+      ],
+      defaultVariantId: 7,
+    });
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <>
+          <OrderHistory />
+        </>
+      </Provider>,
+    );
+    await screen.findByText("Order #1");
+    fireEvent.click(screen.getByTestId("buy-again"));
+    expect(await screen.findByTestId("buy-again-error")).toHaveTextContent(
+      "Graphite is no longer available",
+    );
+    expect(store.getState().cart.items).toHaveLength(0);
   });
 
   it("shows the variant label on order items", async () => {

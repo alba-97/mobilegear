@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useFormik } from "formik";
 import { useDispatch, useSelector } from "react-redux";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RootState, AppDispatch } from "../store";
 import { createPaymentIntent, setShippingAddress } from "../store/slices/checkoutSlice";
@@ -11,6 +12,7 @@ import CouponForm from "../components/CouponForm";
 import { SHIPPING_METHODS } from "../lib/shipping";
 import { setShippingMethod } from "../store/slices/checkoutSlice";
 import { shippingAddressSchema } from "../utils/schemas/checkoutSchemas";
+import { displayVariantLabel } from "../utils/variantLabel";
 
 const inputClass =
   "w-full bg-[#13131C] border border-[#252535] text-[#F0EEFF] rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#FF4500] focus:ring-1 focus:ring-[#FF4500] transition-colors placeholder-[#3A3A4A]";
@@ -74,8 +76,17 @@ const Checkout: React.FC = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#09090F]">
-        <p className="text-[#FF4500]">{error}</p>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#09090F] px-4">
+        <p data-test="checkout-error" role="alert" className="text-center text-[#FF4500]">
+          {error}
+        </p>
+        <Link
+          href="/cart"
+          data-test="back-to-cart"
+          className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-sm px-5 py-2.5 rounded-lg"
+        >
+          Back to cart
+        </Link>
       </div>
     );
   }
@@ -272,24 +283,27 @@ const Checkout: React.FC = () => {
           </h2>
           <CouponForm subtotal={totalPrice} />
           <div className="divide-y divide-[#252535]">
-            {items.map((item) => (
-              <div
-                key={`${item.id}:${item.variantId ?? 0}`}
-                className="flex justify-between py-3 text-sm text-[#9B9BAD]"
-              >
-                <span data-test="product-name">
-                  {item.name}
-                  {item.variantLabel ? (
-                    <span data-test="checkout-item-variant" className="text-[#7A7A8C]">
-                      {" "}
-                      — {item.variantLabel}
-                    </span>
-                  ) : null}{" "}
-                  <span className="text-[#7A7A8C]">× {item.quantity}</span>
-                </span>
-                <span className="font-medium">${(item.price * item.quantity).toFixed(2)}</span>
-              </div>
-            ))}
+            {items.map((item) => {
+              const variantLabel = displayVariantLabel(item.variantLabel, item.variants?.length);
+              return (
+                <div
+                  key={`${item.id}:${item.variantId ?? 0}`}
+                  className="flex justify-between py-3 text-sm text-[#9B9BAD]"
+                >
+                  <span data-test="product-name">
+                    {item.name}
+                    {variantLabel ? (
+                      <span data-test="checkout-item-variant" className="text-[#9B9BAD]">
+                        {" "}
+                        — {variantLabel}
+                      </span>
+                    ) : null}{" "}
+                    <span className="text-[#7A7A8C]">× {item.quantity}</span>
+                  </span>
+                  <span className="font-medium">${(item.price * item.quantity).toFixed(2)}</span>
+                </div>
+              );
+            })}
           </div>
           {coupon && (
             <div className="flex justify-between pt-3 text-sm text-[#3DDC97] font-body">

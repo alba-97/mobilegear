@@ -237,4 +237,31 @@ describe("cartSlice variant keying", () => {
     expect(payload.stock).toBe(0);
     expect(payload.variantId).toBeUndefined();
   });
+
+  it("omits the label for a single-variant product", () => {
+    const product: Product = {
+      ...mockProduct,
+      variants: [blueVariant],
+      defaultVariantId: blueVariant.id,
+    };
+    const payload = cartPayloadForProduct(product);
+    expect(payload.variantId).toBe(11);
+    expect(payload.variantLabel).toBe("");
+  });
+
+  it("refreshes stock and price when merging the same variant", () => {
+    let state = cartReducer(emptyState, addToCart(bluePayload));
+    state = cartReducer(state, addToCart({ ...bluePayload, stock: 5, price: 1000 }));
+    expect(state.items[0].stock).toBe(5);
+    expect(state.items[0].price).toBe(1000);
+    expect(state.items[0].quantity).toBe(2);
+    expect(state.totalPrice).toBeCloseTo(2000);
+  });
+
+  it("respects a lower stock from the latest payload on merge", () => {
+    let state = cartReducer(emptyState, addToCart(bluePayload));
+    state = cartReducer(state, addToCart({ ...bluePayload, stock: 1 }));
+    expect(state.items[0].stock).toBe(1);
+    expect(state.items[0].quantity).toBe(1);
+  });
 });
