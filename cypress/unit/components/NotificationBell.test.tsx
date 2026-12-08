@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
@@ -60,6 +60,27 @@ describe("NotificationBell", () => {
     mockedService.getAll.mockResolvedValue({ notifications: [item], unread: 1 });
     renderWith(user);
     expect(await screen.findByTestId("notification-badge")).toHaveTextContent("1");
+  });
+
+  it("includes the unread count in the accessible name and hides the badge from AT", async () => {
+    mockedService.getAll.mockResolvedValue({ notifications: [item], unread: 3 });
+    renderWith(user);
+
+    const bell = await screen.findByTestId("notification-bell");
+    await waitFor(() => expect(bell).toHaveAccessibleName("Notifications, 3 unread"));
+    expect(screen.getByTestId("notification-badge")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("uses the visible 9+ cap in the accessible name", async () => {
+    mockedService.getAll.mockResolvedValue({
+      notifications: Array.from({ length: 12 }, (_, index) => ({ ...item, id: index + 1 })),
+      unread: 12,
+    });
+    renderWith(user);
+
+    const bell = await screen.findByTestId("notification-bell");
+    await waitFor(() => expect(bell).toHaveAccessibleName("Notifications, 9+ unread"));
+    expect(screen.getByTestId("notification-badge")).toHaveTextContent("9+");
   });
 
   it("opens the dropdown with recent items", async () => {

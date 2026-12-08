@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../store";
 import { logoutUser } from "../store/slices/authSlice";
@@ -19,9 +19,11 @@ const mobileLinkClass =
 const Navbar = () => {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
+  const pathname = usePathname();
   const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
   const { items } = useSelector((state: RootState) => state.cart);
   const { ids: wishlistIds } = useSelector((state: RootState) => state.wishlist);
+  const { unread } = useSelector((state: RootState) => state.notifications);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -70,6 +72,12 @@ const Navbar = () => {
     };
   }, [isMenuOpen]);
 
+  // Close on any navigation, including searches and suggestion links submitted
+  // from the panel, so the menu never stays expanded over the destination page.
+  useEffect(() => {
+    setIsMenuOpen(false);
+  }, [pathname]);
+
   // Never leave the panel open behind the desktop layout when the viewport grows.
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -97,6 +105,9 @@ const Navbar = () => {
     wishlistCount > 0
       ? `Wishlist, ${wishlistCount} item${wishlistCount === 1 ? "" : "s"}`
       : "Wishlist";
+  // Match the visible badge so the accessible name contains its text.
+  const unreadCount = unread > 9 ? "9+" : unread;
+  const notificationsLabel = unread > 0 ? `Notifications, ${unreadCount} unread` : "Notifications";
 
   return (
     <nav data-test="navbar" className="bg-[#13131C] border-b border-[#252535]">
@@ -132,7 +143,7 @@ const Navbar = () => {
             href="/cart"
             data-test="cart-link"
             aria-label={cartLabel}
-            className="relative text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
+            className="relative -m-2 p-2 text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
           >
             <BsCart3 className="text-xl" aria-hidden="true" focusable="false" />
             <AnimatePresence>
@@ -155,7 +166,7 @@ const Navbar = () => {
             href="/wishlist"
             data-test="wishlist-link"
             aria-label={wishlistLabel}
-            className="relative text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
+            className="relative -m-2 p-2 text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
           >
             <BsHeart className="text-xl" aria-hidden="true" focusable="false" />
             <AnimatePresence>
@@ -334,6 +345,24 @@ const Navbar = () => {
                     Wishlist
                   </Link>
                   <Link
+                    href="/notifications"
+                    data-test="mobile-notifications-link"
+                    aria-label={notificationsLabel}
+                    className={mobileLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Notifications{" "}
+                    {unread > 0 && (
+                      <span
+                        data-test="mobile-notifications-badge"
+                        aria-hidden="true"
+                        className="ml-2 inline-flex min-w-4 items-center justify-center rounded-full bg-[#C2410C] px-1 text-[10px] font-bold text-white"
+                      >
+                        {unreadCount}
+                      </span>
+                    )}
+                  </Link>
+                  <Link
                     href="/returns"
                     data-test="mobile-returns-link"
                     className={mobileLinkClass}
@@ -381,7 +410,7 @@ const Navbar = () => {
                   <Link
                     href="/register"
                     data-test="mobile-register-link"
-                    className={mobileLinkClass}
+                    className="flex min-h-11 items-center justify-center rounded-lg bg-[#C2410C] px-3 font-body text-sm font-semibold text-white hover:bg-[#A9350A] transition-colors"
                     onClick={closeMenu}
                   >
                     Register

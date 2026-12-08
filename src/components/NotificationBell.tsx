@@ -28,6 +28,9 @@ const NotificationBell: React.FC = () => {
   if (!isAuthenticated) return null;
 
   const recent = items.slice(0, 5);
+  // Match the visible badge: "9+" is what is rendered past nine notifications.
+  const unreadCount = unread > 9 ? "9+" : unread;
+  const bellLabel = unread > 0 ? `Notifications, ${unreadCount} unread` : "Notifications";
 
   return (
     <div className="relative" data-test="notification-bell-wrap">
@@ -35,16 +38,17 @@ const NotificationBell: React.FC = () => {
         data-test="notification-bell"
         type="button"
         onClick={() => setOpen(!open)}
-        aria-label="Notifications"
+        aria-label={bellLabel}
         className="relative text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors text-xl"
       >
-        🔔
+        <span aria-hidden="true">🔔</span>
         {unread > 0 && (
           <span
             data-test="notification-badge"
+            aria-hidden="true"
             className="absolute -top-2 -right-2 bg-[#C2410C] text-white rounded-full min-w-4 h-4 px-0.5 flex items-center justify-center text-[10px] font-bold font-body"
           >
-            {unread > 9 ? "9+" : unread}
+            {unreadCount}
           </span>
         )}
       </button>
@@ -70,13 +74,15 @@ const NotificationBell: React.FC = () => {
                 setOpen(false);
                 if (!item.readAt) dispatch(readNotification(item.id));
               }}
-              className={`flex gap-3 px-4 py-2.5 hover:bg-[#252535] transition-colors ${item.readAt ? "opacity-60" : ""}`}
+              className="flex gap-3 px-4 py-2.5 hover:bg-[#252535] transition-colors"
             >
               <span
-                className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${kindDot[item.kind] ?? "bg-[#3A3A4A]"}`}
+                className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${item.readAt ? "opacity-40" : ""} ${kindDot[item.kind] ?? "bg-[#3A3A4A]"}`}
               />
               <span>
-                <span className="block text-sm text-[#F0EEFF] font-body font-medium line-clamp-1">
+                <span
+                  className={`block text-sm font-body font-medium line-clamp-1 ${item.readAt ? "text-[#9B9BAD]" : "text-[#F0EEFF]"}`}
+                >
                   {item.title}
                 </span>
                 <span className="block text-xs text-[#9B9BAD] font-body line-clamp-1">

@@ -159,9 +159,12 @@ const ProductsPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className={labelClass}>Category</label>
+            <label className={labelClass} htmlFor="new-product-category">
+              Category
+            </label>
             <select
               data-test="new-product-category"
+              id="new-product-category"
               name="category"
               value={newProduct.category}
               onChange={handleInputChange}
@@ -234,9 +237,12 @@ const ProductsPage: React.FC = () => {
 
       <div className="mb-6 flex gap-4">
         <div className="flex-1">
-          <label className={labelClass}>Category</label>
+          <label className={labelClass} htmlFor="filter-category">
+            Category
+          </label>
           <select
             data-test="filter-category"
+            id="filter-category"
             name="category"
             value={filters.category || ""}
             onChange={handleFilterChange}
@@ -253,9 +259,12 @@ const ProductsPage: React.FC = () => {
           </select>
         </div>
         <div className="flex-1">
-          <label className={labelClass}>Stock Status</label>
+          <label className={labelClass} htmlFor="filter-stock">
+            Stock Status
+          </label>
           <select
             data-test="filter-stock"
+            id="filter-stock"
             name="outOfStock"
             value={filters.outOfStock?.toString() || ""}
             onChange={handleFilterChange}
