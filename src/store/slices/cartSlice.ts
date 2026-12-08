@@ -6,7 +6,11 @@ import { loadCart } from "../../utils/cartStorage";
 
 export interface CartItem extends Product {
   quantity: number;
+  variantId?: number;
+  variantLabel?: string;
 }
+
+export type CartAddPayload = Product & { variantId?: number; variantLabel?: string };
 
 export interface CartState {
   items: CartItem[];
@@ -14,7 +18,7 @@ export interface CartState {
   totalPrice: number;
   notice?: string | null;
   rehydrating?: boolean;
-  removedDuringRehydrate?: number[];
+  removedDuringRehydrate?: string[];
   clearedDuringRehydrate?: boolean;
 }
 
@@ -76,7 +80,17 @@ export const rehydrateCart = createAsyncThunk<RehydrateCartResult, CartItem[] | 
           continue;
         }
 
-        const stockCap = Math.floor(product.stock);
+        const variant =
+          line.variantId != null
+            ? product.variants?.find((entry) => entry.id === line.variantId)
+            : undefined;
+
+        if (line.variantId != null && !variant) {
+          dropped.push({ id: line.id, name: line.name, reason: "missing" });
+          continue;
+        }
+
+        const stockCap = Math.floor(variant ? variant.stock : product.stock);
 
         if (!Number.isFinite(stockCap) || stockCap <= 0) {
           dropped.push({ id: line.id, name: line.name, reason: "out-of-stock" });
@@ -87,10 +101,11 @@ export const rehydrateCart = createAsyncThunk<RehydrateCartResult, CartItem[] | 
           ...line,
           name: product.name,
           description: product.description,
-          img: product.img,
-          price: product.price,
+          img: variant?.img || product.img,
+          price: variant ? variant.price : product.price,
           category: product.category,
           stock: stockCap,
+          ...(variant ? { variantId: variant.id, variantLabel: variant.name } : {}),
           quantity: Math.min(storedQuantity, stockCap),
         });
       } catch (error) {
@@ -106,75 +121,119 @@ export const rehydrateCart = createAsyncThunk<RehydrateCartResult, CartItem[] | 
   },
 );
 
+/**
+ * Cart identity is product + variant. `id` is the product id for cart lines;
+ * `productId` is accepted for call sites that use the explicit field.
+ */
+export function cartLineKey(item: { id?: number; productId?: number; variantId?: number }): string {
+  return `${item.id ?? item.productId ?? 0}:${item.variantId ?? 0}`;
+}
+
+/** Quick-add payload for cards/compare/wishlist: use the product's default variant. */
+export function cartPayloadForProduct(product: Product): CartAddPayload {
+  const variants = product.variants ?? [];
+  if (variants.length > 0) {
+    const variant =
+      variants.find((entry) => entry.id === product.defaultVariantId) ?? variants[0] ?? null;
+    if (variant) {
+      return {
+        ...product,
+        price: variant.price,
+        stock: variant.stock,
+        img: variant.img || product.img,
+        variantId: variant.id,
+        variantLabel: variants.length > 1 ? variant.name : "",
+      };
+    }
+  }
+  if (product.variants !== undefined) return { ...product, stock: 0 };
+  return product;
+}
+
 const cartSlice = createSlice({
   name: "cart",
   initialState,
   reducers: {
-    addToCart: (state, action: PayloadAction<Product>) => {
-      const product = action.payload;
-      const stockCap = Math.floor(product.stock);
+    addToCart: (state, action: PayloadAction<CartAddPayload>) => {
+      const payload = action.payload;
+      const variantId = payload.variantId ?? 0;
+      const variantLabel = payload.variantLabel ?? "";
+      const stockCap = Math.floor(payload.stock);
 
       if (!Number.isFinite(stockCap) || stockCap <= 0) return;
 
-      const existingItem = state.items.find((item) => item.id === product.id);
+      const existingItem = state.items.find(
+        (item) => item.id === payload.id && (item.variantId ?? 0) === variantId,
+      );
 
       if (existingItem) {
-        const nextQuantity = Math.min(existingItem.quantity + 1, stockCap);
-        if (nextQuantity === existingItem.quantity) return;
-
-        Object.assign(existingItem, product);
+        Object.assign(existingItem, payload);
+        existingItem.variantId = variantId;
+        existingItem.variantLabel = variantLabel;
         existingItem.stock = stockCap;
-        existingItem.quantity = nextQuantity;
+        existingItem.quantity = Math.min(existingItem.quantity + 1, stockCap);
       } else {
-        state.items.push({ ...product, stock: stockCap, quantity: 1 });
+        state.items.push({ ...payload, variantId, variantLabel, stock: stockCap, quantity: 1 });
       }
 
       recomputeTotals(state);
     },
-    removeFromCart: (state, action: PayloadAction<number>) => {
-      const itemIndex = state.items.findIndex((item) => item.id === action.payload);
+    removeFromCart: (
+      state,
+      action: PayloadAction<number | { productId: number; variantId?: number }>,
+    ) => {
+      const target = action.payload;
+      const matches = (item: CartItem): boolean =>
+        typeof target === "number"
+          ? item.id === target
+          : item.id === target.productId &&
+            (item.variantId ?? 0) === (target.variantId ?? 0);
 
-      if (itemIndex !== -1) {
-        if (state.rehydrating) {
-          const removed = state.removedDuringRehydrate ?? [];
-          if (!removed.includes(action.payload)) {
-            state.removedDuringRehydrate = [...removed, action.payload];
-          }
+      const removedItems = state.items.filter(matches);
+      if (removedItems.length === 0) return;
+
+      if (state.rehydrating) {
+        const removed = state.removedDuringRehydrate ?? [];
+        for (const item of removedItems) {
+          const key = cartLineKey(item);
+          if (!removed.includes(key)) removed.push(key);
         }
-
-        state.items.splice(itemIndex, 1);
-        recomputeTotals(state);
+        state.removedDuringRehydrate = [...removed];
       }
-    },
-    updateQuantity: (state, action: PayloadAction<{ id: number; quantity: number }>) => {
-      const { id, quantity } = action.payload;
-      const item = state.items.find((entry) => entry.id === id);
+
+      state.items = state.items.filter((item) => !matches(item));
+      recomputeTotals(state);
+    },    updateQuantity: (
+      state,
+      action: PayloadAction<{ id: number; variantId?: number; quantity: number }>,
+    ) => {
+      const { id, variantId, quantity } = action.payload;
+      const item = state.items.find(
+        (entry) => entry.id === id && (entry.variantId ?? 0) === (variantId ?? 0),
+      );
 
       if (!item) return;
 
       const requested = Math.floor(quantity);
-      if (!Number.isFinite(requested) || requested < 1) return;
-
       const stockCap = Math.floor(item.stock);
 
       if (!Number.isFinite(stockCap) || stockCap <= 0) {
         if (state.rehydrating) {
+          const key = cartLineKey(item);
           const removed = state.removedDuringRehydrate ?? [];
-          if (!removed.includes(id)) {
-            state.removedDuringRehydrate = [...removed, id];
-          }
+          if (!removed.includes(key)) state.removedDuringRehydrate = [...removed, key];
         }
 
-        state.items = state.items.filter((entry) => entry.id !== id);
+        state.items = state.items.filter((entry) => entry !== item);
         recomputeTotals(state);
         return;
       }
 
-      item.stock = stockCap;
+      if (!Number.isFinite(requested) || requested < 1) return;
+
       item.quantity = Math.min(requested, stockCap);
       recomputeTotals(state);
-    },
-    dismissCartNotice: (state) => {
+    },    dismissCartNotice: (state) => {
       state.notice = null;
     },
     clearCart: (state) => {
@@ -208,9 +267,9 @@ const cartSlice = createSlice({
 
         if (!clearedDuringRehydrate) {
           for (const incoming of items) {
-            if (removedDuringRehydrate.has(incoming.id)) continue;
+            if (removedDuringRehydrate.has(cartLineKey(incoming))) continue;
 
-            const existingItem = state.items.find((item) => item.id === incoming.id);
+            const existingItem = state.items.find((item) => cartLineKey(item) === cartLineKey(incoming));
 
             if (!existingItem) {
               state.items.push(incoming);
@@ -223,6 +282,8 @@ const cartSlice = createSlice({
             existingItem.price = incoming.price;
             existingItem.category = incoming.category;
             existingItem.stock = incoming.stock;
+            existingItem.variantId = incoming.variantId;
+            existingItem.variantLabel = incoming.variantLabel;
             existingItem.quantity = Math.min(
               Math.max(incoming.quantity, existingItem.quantity),
               incoming.stock,

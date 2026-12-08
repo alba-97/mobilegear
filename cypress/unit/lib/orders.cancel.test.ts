@@ -28,13 +28,17 @@ function insertUser(email: string): number {
 }
 
 function insertProduct(name: string, stock: number, price = 10): number {
-  return Number(
+  const id = Number(
     db
       .prepare(
         "INSERT INTO products (name, description, price, category, stock, img, created_at, updated_at) VALUES (?, 'desc', ?, 'gear', ?, '/img.jpg', ?, ?)",
       )
       .run(name, price, stock, TS, TS).lastInsertRowid,
   );
+  db.prepare(
+    "INSERT INTO product_variants (product_id, name, sku, price, stock, img, active, created_at, updated_at) VALUES (?, 'Default', ?, ?, ?, '/img.jpg', 1, ?, ?)",
+  ).run(id, `P${id}-DEFAULT`, price, stock, TS, TS);
+  return id;
 }
 
 function insertAddress(): number {

@@ -6,12 +6,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RootState, AppDispatch } from "../store";
 import {
+  cartLineKey,
   removeFromCart,
   updateQuantity,
   clearCart,
   dismissCartNotice,
+  CartItem,
 } from "../store/slices/cartSlice";
 import Spinner from "../components/Spinner";
+import { displayVariantLabel } from "../utils/variantLabel";
 
 const Cart: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -20,13 +23,13 @@ const Cart: React.FC = () => {
     (state: RootState) => state.cart,
   );
 
-  const handleRemoveItem = (productId: number) => {
-    dispatch(removeFromCart(productId));
+  const handleRemoveItem = (item: CartItem) => {
+    dispatch(removeFromCart({ productId: item.id, variantId: item.variantId }));
   };
 
-  const handleUpdateQuantity = (productId: number, newQuantity: number) => {
+  const handleUpdateQuantity = (item: CartItem, newQuantity: number) => {
     if (newQuantity > 0) {
-      dispatch(updateQuantity({ id: productId, quantity: newQuantity }));
+      dispatch(updateQuantity({ id: item.id, variantId: item.variantId, quantity: newQuantity }));
     }
   };
 
@@ -79,76 +82,88 @@ const Cart: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="md:col-span-2 space-y-4">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                data-test={`cart-item`}
-                className="flex items-center bg-[#13131C] border border-[#252535] rounded-lg p-4"
-              >
-                <img
-                  src={item.img}
-                  alt={item.name}
-                  className="w-24 h-24 object-cover rounded mr-4"
-                />
-
-                <div className="flex-grow">
-                  <h3 data-test="product-name" className="text-lg font-semibold">
-                    {item.name}
-                  </h3>
-                  <p data-test="product-price" className="text-[#7A7A8C]">
-                    ${item.price.toFixed(2)}
-                  </p>
-                  {item.stock <= 0 ? (
-                    <p
-                      id={`stock-cap-${item.id}`}
-                      data-test="stock-cap-message"
-                      className="text-xs text-amber-400 mt-1"
-                    >
-                      Out of stock
+            {items.map((item) => {
+              const variantLabel = displayVariantLabel(item.variantLabel, item.variants?.length);
+              const lineKey = cartLineKey(item);
+              const capId = `stock-cap-${lineKey}`;
+              const controlLabel = variantLabel ? `${item.name} — ${variantLabel}` : item.name;
+              return (
+                <div
+                  key={lineKey}
+                  data-test="cart-item"
+                  className="flex flex-col sm:flex-row sm:items-center bg-[#13131C] border border-[#252535] rounded-lg p-4 gap-4"
+                >
+                  <img
+                    src={item.img}
+                    alt={item.name}
+                    className="w-24 h-24 object-cover rounded"
+                  />
+                  <div className="flex-grow min-w-0">
+                    <h3 data-test="product-name" className="text-lg font-semibold">
+                      {item.name}
+                    </h3>
+                    {variantLabel && (
+                      <p
+                        data-test="cart-item-variant"
+                        className="text-[#9B9BAD] font-body text-sm"
+                      >
+                        {variantLabel}
+                      </p>
+                    )}
+                    <p data-test="product-price" className="text-[#7A7A8C]">
+                      ${item.price.toFixed(2)}
                     </p>
-                  ) : item.quantity >= item.stock ? (
-                    <p
-                      id={`stock-cap-${item.id}`}
-                      data-test="stock-cap-message"
-                      className="text-xs text-amber-400 mt-1"
+                    {item.stock <= 0 ? (
+                      <p
+                        id={capId}
+                        data-test="stock-cap-message"
+                        className="text-xs text-amber-400 font-body mt-1"
+                      >
+                        Out of stock
+                      </p>
+                    ) : item.quantity >= item.stock ? (
+                      <p
+                        id={capId}
+                        data-test="stock-cap-message"
+                        className="text-xs text-amber-400 font-body mt-1"
+                      >
+                        Max stock reached ({item.stock} available)
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-4 shrink-0">
+                    <button
+                      data-test="quantity-decrement"
+                      aria-label={`Decrease quantity of ${controlLabel}`}
+                      onClick={() => handleUpdateQuantity(item, item.quantity - 1)}
+                      className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors"
                     >
-                      Max stock reached ({item.stock} available)
-                    </p>
-                  ) : null}
+                      -
+                    </button>
+                    <span data-test="cart-item-qty">{item.quantity}</span>
+                    <button
+                      data-test="quantity-increment"
+                      aria-label={`Increase quantity of ${controlLabel}`}
+                      aria-describedby={item.quantity >= item.stock ? capId : undefined}
+                      onClick={() => handleUpdateQuantity(item, item.quantity + 1)}
+                      disabled={item.quantity >= item.stock}
+                      className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-[#252535]"
+                    >
+                      +
+                    </button>
+                    <button
+                      data-test="remove-item"
+                      aria-label={`Remove ${controlLabel}`}
+                      onClick={() => handleRemoveItem(item)}
+                      className="text-[#FF4500] hover:text-[#FF6B47]"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
+              );
+            })}
 
-                <div className="flex items-center space-x-4">
-                  <button
-                    data-test={`quantity-decrement`}
-                    aria-label={`Decrease quantity of ${item.name}`}
-                    onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}
-                    className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors"
-                  >
-                    -
-                  </button>
-                  <span data-test="cart-item-qty">{item.quantity}</span>
-                  <button
-                    data-test={`quantity-increment`}
-                    aria-label={`Increase quantity of ${item.name}`}
-                    aria-describedby={
-                      item.quantity >= item.stock ? `stock-cap-${item.id}` : undefined
-                    }
-                    onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
-                    disabled={item.quantity >= item.stock}
-                    className="bg-[#1E1E2C] border border-[#252535] text-[#F0EEFF] px-3 py-1 rounded hover:border-[#FF4500]/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-[#252535]"
-                  >
-                    +
-                  </button>
-                  <button
-                    data-test={`remove-item`}
-                    onClick={() => handleRemoveItem(item.id)}
-                    className="text-[#FF4500] hover:text-[#FF6B47]"
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-            ))}
           </div>
 
           <div className="bg-[#13131C] border border-[#252535] rounded-lg p-6">

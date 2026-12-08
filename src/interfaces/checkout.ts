@@ -8,6 +8,7 @@ export interface ShippingAddress {
 
 export interface CartItemPayload {
   productId: number;
+  variantId?: number;
   quantity: number;
 }
 

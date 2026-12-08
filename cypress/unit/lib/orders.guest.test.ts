@@ -23,9 +23,9 @@ const address = {
 };
 
 function makeProduct(price: number, stock: number): number {
-  return Number(
-    dbModule
-      .getDb()
+  const db = dbModule.getDb();
+  const id = Number(
+    db
       .prepare(
         "INSERT INTO products (name, description, price, category, stock, img, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
@@ -40,6 +40,10 @@ function makeProduct(price: number, stock: number): number {
         stamp,
       ).lastInsertRowid,
   );
+  db.prepare(
+    "INSERT INTO product_variants (product_id, name, sku, price, stock, img, active, created_at, updated_at) VALUES (?, 'Default', ?, ?, ?, '/p.jpg', 1, ?, ?)",
+  ).run(id, `P${id}-DEFAULT`, price, stock, stamp, stamp);
+  return id;
 }
 
 function input(productId: number, quantity: number, totalAmount: number) {

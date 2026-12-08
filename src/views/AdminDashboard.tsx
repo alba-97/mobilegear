@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import Link from "next/link";
 import { RootState, AppDispatch } from "../store";
 import { fetchAllOrders, updateOrderStatus, Order } from "../store/slices/orderSlice";
 import {
@@ -9,9 +10,12 @@ import {
   createProduct,
   updateProduct,
   deleteProduct,
+  clearProductError,
 } from "../store/slices/productSlice";
 import AdminLayout from "../components/AdminLayout";
 import DashboardOverview from "../components/DashboardOverview";
+import { ProductVariant } from "../interfaces/product";
+import { displayVariantLabel } from "../utils/variantLabel";
 
 interface Product {
   id: number;
@@ -21,6 +25,9 @@ interface Product {
   category: string;
   stock: number;
   img: string;
+  variants?: ProductVariant[];
+  defaultVariantId?: number | null;
+  variantCount?: number;
 }
 
 const emptyProduct: Product = {
@@ -51,7 +58,11 @@ const AdminDashboard: React.FC = () => {
     isLoading: ordersLoading,
     error,
   } = useSelector((state: RootState) => state.orders);
-  const { products, loading: productsLoading } = useSelector((state: RootState) => state.products);
+  const {
+    products,
+    loading: productsLoading,
+    error: productsError,
+  } = useSelector((state: RootState) => state.products);
   const [selectedStatus, setSelectedStatus] = useState("all");
   const [newProduct, setNewProduct] = useState<Product>(emptyProduct);
   const [editingProduct, setEditingProduct] = useState<number | null>(null);
@@ -76,22 +87,44 @@ const AdminDashboard: React.FC = () => {
   };
 
   const handleEditProduct = (product: Product) => {
+    dispatch(clearProductError());
     setEditingProduct(product.id);
     setNewProduct(product);
   };
 
-  const handleUpdateProduct = (e: React.FormEvent) => {
+  const cancelEdit = () => {
+    dispatch(clearProductError());
+    setEditingProduct(null);
+    setNewProduct(emptyProduct);
+  };
+
+  const editingProductData = editingProduct
+    ? products.find((product) => product.id === editingProduct)
+    : undefined;
+  // Public product JSON exposes active variants only; variantCount includes
+  // retired options, which is what the server's legacy-update guard counts.
+  const editingVariantCount =
+    editingProductData?.variantCount ?? editingProductData?.variants?.length ?? 0;
+  const editingMultiVariant = editingVariantCount > 1;
+
+  const handleUpdateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
     const { name, description, price, category, stock, img } = newProduct;
-    dispatch(
-      updateProduct({
-        id: editingProduct,
-        product: { name, description, price, category, stock, img },
-      }),
-    );
-    setEditingProduct(null);
-    setNewProduct(emptyProduct);
+    try {
+      await dispatch(
+        updateProduct({
+          id: editingProduct,
+          product: editingMultiVariant
+            ? { name, description, category, img }
+            : { name, description, price, category, stock, img },
+        }),
+      ).unwrap();
+      setEditingProduct(null);
+      setNewProduct(emptyProduct);
+    } catch {
+      // Keep the form open; state.products.error carries the server message.
+    }
   };
 
   const handleDeleteProduct = (productId: number) => {
@@ -181,16 +214,23 @@ const AdminDashboard: React.FC = () => {
                       Items
                     </p>
                     <div className="space-y-1">
-                      {order.items?.map((item, i) => (
-                        <div key={i} className="flex justify-between text-sm">
-                          <span className="text-[#9B9BAD] font-body">
-                            {item.product?.name || `Product #${item.productId}`} × {item.quantity}
-                          </span>
-                          <span className="text-[#F0EEFF] font-body">
-                            ${(item.price * item.quantity).toFixed(2)}
-                          </span>
-                        </div>
-                      ))}
+                      {order.items?.map((item, i) => {
+                        const variantLabel = displayVariantLabel(
+                          item.variantLabel,
+                          item.product?.variants?.length,
+                        );
+                        return (
+                          <div key={i} className="flex justify-between text-sm">
+                            <span className="text-[#9B9BAD] font-body">
+                              {item.product?.name || `Product #${item.productId}`}
+                              {variantLabel ? ` — ${variantLabel}` : ""} × {item.quantity}
+                            </span>
+                            <span className="text-[#F0EEFF] font-body">
+                              ${(item.price * item.quantity).toFixed(2)}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                   <div>
@@ -274,35 +314,61 @@ const AdminDashboard: React.FC = () => {
                   Wearables
                 </option>
               </select>
-              <input
-                data-test="product-price"
-                type="number"
-                placeholder="Price"
-                value={newProduct.price || ""}
-                onChange={(e) =>
-                  setNewProduct({
-                    ...newProduct,
-                    price: parseFloat(e.target.value),
-                  })
-                }
-                required
-                step="0.01"
-                className={inputClass}
-              />
-              <input
-                data-test="product-stock"
-                type="number"
-                placeholder="Stock"
-                value={newProduct.stock || ""}
-                onChange={(e) =>
-                  setNewProduct({
-                    ...newProduct,
-                    stock: parseInt(e.target.value),
-                  })
-                }
-                required
-                className={inputClass}
-              />
+              {editingProduct && editingMultiVariant ? (
+                <div
+                  data-test="multi-variant-stock"
+                  className="col-span-2 bg-[#09090F] border border-[#252535] rounded-lg px-4 py-3"
+                >
+                  <p className="text-[#9B9BAD] font-body text-sm">
+                    Total stock across {editingVariantCount} options:{" "}
+                    <span className="text-[#F0EEFF] font-semibold">
+                      {editingProductData?.stock}
+                    </span>
+                  </p>
+                  <p className="text-[#7A7A8C] font-body text-xs mt-1">
+                    Price and stock are managed per option.
+                  </p>
+                  <Link
+                    data-test="manage-variants-link"
+                    href={`/admin/products/${editingProduct}/variants`}
+                    className="text-[#FF4500] hover:text-[#FF6B47] font-body text-xs font-semibold mt-2 inline-block"
+                  >
+                    Manage variants →
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <input
+                    data-test="product-price"
+                    type="number"
+                    placeholder="Price"
+                    value={newProduct.price || ""}
+                    onChange={(e) =>
+                      setNewProduct({
+                        ...newProduct,
+                        price: parseFloat(e.target.value),
+                      })
+                    }
+                    required
+                    step="0.01"
+                    className={inputClass}
+                  />
+                  <input
+                    data-test="product-stock"
+                    type="number"
+                    placeholder="Stock"
+                    value={newProduct.stock || ""}
+                    onChange={(e) =>
+                      setNewProduct({
+                        ...newProduct,
+                        stock: parseInt(e.target.value),
+                      })
+                    }
+                    required
+                    className={inputClass}
+                  />
+                </>
+              )}
             </div>
 
             <textarea
@@ -325,6 +391,25 @@ const AdminDashboard: React.FC = () => {
               className={inputClass + " mb-4"}
             />
 
+            {editingProduct && productsError && (
+              <div
+                data-test="dashboard-product-error"
+                role="alert"
+                className="mb-4 bg-[#FF4500]/10 border border-[#FF4500]/20 text-[#FF6B47] font-body text-sm rounded-lg px-4 py-3"
+              >
+                <p>{productsError}</p>
+                {(editingMultiVariant || productsError.includes("multiple variants")) && (
+                  <Link
+                    data-test="dashboard-error-variants-link"
+                    href={`/admin/products/${editingProduct}/variants`}
+                    className="text-[#FF4500] hover:text-[#FF6B47] font-body text-xs font-semibold mt-2 inline-block"
+                  >
+                    Manage variants →
+                  </Link>
+                )}
+              </div>
+            )}
+
             <div className="flex gap-3">
               <button
                 data-test={editingProduct ? "update-product-btn" : "add-product-btn"}
@@ -337,10 +422,7 @@ const AdminDashboard: React.FC = () => {
                 <button
                   data-test="cancel-edit-btn"
                   type="button"
-                  onClick={() => {
-                    setEditingProduct(null);
-                    setNewProduct(emptyProduct);
-                  }}
+                  onClick={cancelEdit}
                   className="flex-1 bg-[#1E1E2C] hover:bg-[#252535] border border-[#252535] text-[#9B9BAD] font-body text-sm py-3 rounded-lg transition-colors"
                 >
                   Cancel
@@ -372,6 +454,9 @@ const AdminDashboard: React.FC = () => {
                       </span>
                       <span className="text-[#7A7A8C] font-body text-xs">
                         Stock: {product.stock}
+                        {(product.variantCount ?? product.variants?.length ?? 0) > 1
+                          ? ` · ${product.variantCount ?? product.variants?.length} variants`
+                          : ""}
                       </span>
                     </div>
                     <div className="flex gap-2 mt-3">

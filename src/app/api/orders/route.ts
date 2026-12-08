@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
-    items?: Array<{ productId: number; quantity: number; price?: number }>;
+    items?: Array<{ productId: number; variantId?: number; quantity: number; price?: number }>;
     totalAmount?: number;
     paymentIntentId?: string;
     couponCode?: string;

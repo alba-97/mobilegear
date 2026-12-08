@@ -82,4 +82,18 @@ describe("Admin OrderDetail page", () => {
     expect(screen.getByTestId("guest-badge")).toHaveTextContent("Guest");
     expect(screen.getByTestId("guest-email")).toHaveTextContent("guest@example.com");
   });
+
+  it("shows the variant label on items", async () => {
+    mockedService.getAll.mockResolvedValue({
+      orders: [
+        {
+          ...mockOrder,
+          items: [{ productId: 1, variantId: 8, variantLabel: "Blue", quantity: 1, price: 100 }],
+        },
+      ],
+      pagination: { total: 1, totalPages: 1, page: 1, limit: 10 },
+    });
+    renderWith();
+    expect(await screen.findByTestId("admin-order-item-variant")).toHaveTextContent("Blue");
+  });
 });

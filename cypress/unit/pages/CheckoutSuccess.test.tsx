@@ -373,4 +373,32 @@ describe("CheckoutSuccess", () => {
       "Order not found or link expired",
     );
   });
+
+  it("sends the variant id with each order line", async () => {
+    setSearch("?payment_intent=pi_123&redirect_status=succeeded");
+    const variantItem: CartItem = { ...cartItem, variantId: 7, variantLabel: "Blue" };
+    mockedOrderService.create.mockResolvedValue({
+      id: 1,
+      userId: 1,
+      items: [{ productId: 1, variantId: 7, variantLabel: "Blue", quantity: 2, price: 999 }],
+      total: 1998,
+      paymentIntentId: "pi_123",
+      status: "delivered",
+      shippingAddress: address,
+      createdAt: "",
+    });
+
+    render(
+      <Provider store={createStore(address, [variantItem])}>
+        <CheckoutSuccess />
+      </Provider>,
+    );
+
+    await screen.findByText("Payment Successful!");
+    expect(mockedOrderService.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [{ productId: 1, variantId: 7, quantity: 2, price: 999 }],
+      }),
+    );
+  });
 });

@@ -1,5 +1,6 @@
 import { getDb } from "./db";
 import { getProduct } from "./products";
+import { defaultVariant, getVariant, listVariants, recomputeProductStock } from "./variants";
 import { quoteDiscount, consumeCoupon } from "./coupons";
 import { notify, notifyAdmins, notifyOrderCancelled } from "./notifications";
 import { shippingMethod } from "./shipping";
@@ -8,6 +9,8 @@ export interface OrderItemJson {
   id: number;
   orderId: number;
   productId: number;
+  variantId: number | null;
+  variantLabel: string;
   quantity: number;
   price: number;
   createdAt: string;
@@ -20,6 +23,17 @@ export interface OrderItemJson {
     category: string;
     stock: number;
     img: string;
+    variants?: Array<{
+      id: number;
+      productId: number;
+      name: string;
+      sku: string;
+      price: number;
+      stock: number;
+      img: string;
+      active: boolean;
+    }>;
+    defaultVariantId?: number | null;
   } | null;
 }
 
@@ -128,6 +142,8 @@ export function assembleOrder(orderId: number): OrderJson | null {
     id: number;
     order_id: number;
     product_id: number;
+    variant_id: number | null;
+    variant_label: string;
     quantity: number;
     price: number;
     created_at: string;
@@ -168,6 +184,8 @@ export function assembleOrder(orderId: number): OrderJson | null {
         id: item.id,
         orderId: item.order_id,
         productId: item.product_id,
+        variantId: item.variant_id ?? null,
+        variantLabel: item.variant_label ?? "",
         quantity: item.quantity,
         price: item.price,
         createdAt: item.created_at,
@@ -181,6 +199,8 @@ export function assembleOrder(orderId: number): OrderJson | null {
               category: product.category,
               stock: product.stock,
               img: product.img,
+              variants: product.variants,
+              defaultVariantId: product.defaultVariantId,
             }
           : null,
       };
@@ -198,8 +218,119 @@ export function assembleOrder(orderId: number): OrderJson | null {
   };
 }
 
+export interface CheckoutItemInput {
+  productId: number;
+  variantId?: number | null;
+  quantity: number;
+  price?: number;
+}
+
+export interface ResolvedCheckoutItem {
+  productId: number;
+  productName: string;
+  variantId: number;
+  variantLabel: string;
+  quantity: number;
+  price: number;
+  subtotal: number;
+}
+
+/**
+ * Resolve each cart line against the database. The client price is ignored and
+ * a missing variantId only resolves when the product has exactly one active
+ * variant. Shared by payment-intent and order creation.
+ */
+const MAX_CHECKOUT_LINES = 100;
+
+export function resolveCheckoutItems(items: CheckoutItemInput[]): ResolvedCheckoutItem[] {
+  if (!items || !Array.isArray(items) || items.length === 0) {
+    throw new ShopError(400, "Invalid items array");
+  }
+  if (items.length > MAX_CHECKOUT_LINES) {
+    throw new ShopError(400, `Too many items (max ${MAX_CHECKOUT_LINES})`);
+  }
+
+  // Merge duplicate (product, variant) lines before checking stock, otherwise
+  // two lines of the same variant could each pass the check and oversell it.
+  const merged = new Map<
+    string,
+    {
+      productId: number;
+      productName: string;
+      variantId: number;
+      variantLabel: string;
+      price: number;
+      stock: number;
+      quantity: number;
+    }
+  >();
+
+  for (const raw of items) {
+    if (!raw || typeof raw !== "object") {
+      throw new ShopError(400, "Invalid items array");
+    }
+    const item = raw as CheckoutItemInput;
+    if (!Number.isInteger(item.productId) || item.productId <= 0) {
+      throw new ShopError(400, `Product with id ${item.productId} not found`);
+    }
+    const product = getProduct(item.productId);
+    if (!product) {
+      throw new ShopError(400, `Product with id ${item.productId} not found`);
+    }
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
+    }
+    let variant;
+    if (item.variantId !== undefined && item.variantId !== null) {
+      if (!Number.isInteger(item.variantId) || item.variantId <= 0) {
+        throw new ShopError(400, `Invalid variant for product ${item.productId}`);
+      }
+      variant = getVariant(item.variantId);
+      if (!variant || variant.productId !== item.productId) {
+        throw new ShopError(400, `Invalid variant for product ${item.productId}`);
+      }
+      if (!variant.active) throw new ShopError(400, "Variant is not available");
+    } else {
+      const active = listVariants(item.productId, { activeOnly: true });
+      if (active.length > 1) throw new ShopError(400, "Variant required");
+      if (active.length === 0) throw new ShopError(400, "Variant is not available");
+      variant = active[0];
+    }
+    const key = `${item.productId}:${variant.id}`;
+    const existing = merged.get(key);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      merged.set(key, {
+        productId: item.productId,
+        productName: product.name,
+        variantId: variant.id,
+        variantLabel: variant.name,
+        price: variant.price,
+        stock: variant.stock,
+        quantity: item.quantity,
+      });
+    }
+  }
+
+  return [...merged.values()].map((line) => {
+    if (line.stock < line.quantity) {
+      throw new ShopError(400, `Insufficient stock for product ${line.productId}`);
+    }
+    return {
+      productId: line.productId,
+      productName: line.productName,
+      variantId: line.variantId,
+      variantLabel: line.variantLabel,
+      quantity: line.quantity,
+      price: line.price,
+      subtotal: Math.round(line.price * line.quantity * 100) / 100,
+    };
+  });
+}
+
 export interface CreateOrderInput {
-  items: Array<{ productId: number; quantity: number; price?: number }>;
+  items: CheckoutItemInput[];
   totalAmount: number;
   paymentIntentId: string;
   couponCode?: string;
@@ -235,8 +366,11 @@ export function isCompleteShippingAddress(address: unknown): boolean {
   );
 }
 
-export function createOrder(buyer: OrderBuyer, input: CreateOrderInput): OrderJson {
+export function createOrder(buyerInput: OrderBuyer | number, input: CreateOrderInput): OrderJson {
   const db = getDb();
+  // Accept a bare user id for call sites/tests written before guest checkout.
+  const buyer: OrderBuyer =
+    typeof buyerInput === "number" ? { userId: buyerInput } : buyerInput;
   if (!input.items || !Array.isArray(input.items) || input.items.length === 0) {
     throw new ShopError(400, "Invalid items array");
   }
@@ -248,20 +382,10 @@ export function createOrder(buyer: OrderBuyer, input: CreateOrderInput): OrderJs
   if (!isCompleteShippingAddress(input.shippingAddress)) {
     throw new ShopError(400, ADDRESS_ERROR);
   }
-  for (const item of input.items) {
-    const product = getProduct(item.productId);
-    if (!product) throw new ShopError(400, `Product with id ${item.productId} not found`);
-    if (!item.quantity || item.quantity <= 0)
-      throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
-    if (product.stock < item.quantity)
-      throw new ShopError(400, `Insufficient stock for product ${item.productId}`);
-  }
+  const lines = resolveCheckoutItems(input.items);
   const now = new Date().toISOString();
   const address = input.shippingAddress ?? {};
-  const subtotal = input.items.reduce((sum, item) => {
-    const product = getProduct(item.productId);
-    return sum + (product ? product.price * item.quantity : 0);
-  }, 0);
+  const subtotal = Math.round(lines.reduce((sum, line) => sum + line.subtotal, 0) * 100) / 100;
   let discount = 0;
   let couponCode = "";
   let couponKind = "";
@@ -274,7 +398,8 @@ export function createOrder(buyer: OrderBuyer, input: CreateOrderInput): OrderJs
   const method = shippingMethod(input.shippingMethod);
   const shipCost = couponKind === "freeship" ? 0 : method.cost;
   const expectedTotal = Math.round((subtotal - discount + shipCost) * 100) / 100;
-  if (Math.abs(Number(input.totalAmount) - expectedTotal) > 0.01) {
+  const submittedTotal = Number(input.totalAmount);
+  if (!Number.isFinite(submittedTotal) || Math.abs(submittedTotal - expectedTotal) > 0.01) {
     throw new ShopError(400, "Order total does not match");
   }
   db.exec("BEGIN;");
@@ -314,27 +439,40 @@ export function createOrder(buyer: OrderBuyer, input: CreateOrderInput): OrderJs
         ).lastInsertRowid,
     );
     const insertItem = db.prepare(
-      "INSERT INTO cart_items (order_id, product_id, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO cart_items (order_id, product_id, variant_id, variant_label, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
-    const decrement = db.prepare(
-      "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ?",
+    const decrementVariant = db.prepare(
+      "UPDATE product_variants SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
     );
-    for (const item of input.items) {
-      const product = getProduct(item.productId);
-      if (!product) throw new ShopError(400, `Product with id ${item.productId} not found`);
-      insertItem.run(orderId, item.productId, item.quantity, product.price, now, now);
-      decrement.run(item.quantity, now, item.productId);
-      const after = getProduct(item.productId);
-      if (after && after.stock <= 5 && product.stock > 5) {
+    const touchedProducts = new Set<number>();
+    for (const line of lines) {
+      insertItem.run(
+        orderId,
+        line.productId,
+        line.variantId,
+        line.variantLabel,
+        line.quantity,
+        line.price,
+        now,
+        now,
+      );
+      const decrement = decrementVariant.run(line.quantity, now, line.variantId, line.quantity);
+      if (Number(decrement.changes) !== 1) {
+        throw new ShopError(400, `Insufficient stock for product ${line.productId}`);
+      }
+      touchedProducts.add(line.productId);
+      const after = getVariant(line.variantId);
+      if (after && after.stock <= 5 && after.stock + line.quantity > 5) {
         notifyAdmins(
           "stock_low",
-          `${product.name} is low on stock`,
-          `Only ${after.stock} left in inventory.`,
+          `${line.productName} — ${line.variantLabel} is low on stock`,
+          `Only ${after.stock} left for this variant.`,
           "/admin/inventory",
           now,
         );
       }
     }
+    for (const productId of touchedProducts) recomputeProductStock(productId);
     if (couponCode) consumeCoupon(couponCode);
     logOrderEvent(orderId, "pending", couponCode ? `Coupon ${couponCode} applied` : "", now);
     db.exec("COMMIT;");
@@ -509,15 +647,27 @@ function cancelOrderTransaction(
     }
 
     const items = db
-      .prepare("SELECT product_id, quantity FROM cart_items WHERE order_id = ?")
-      .all(orderId) as unknown as Array<{ product_id: number; quantity: number }>;
-    const restock = db.prepare(
+      .prepare("SELECT product_id, variant_id, quantity FROM cart_items WHERE order_id = ?")
+      .all(orderId) as unknown as Array<{
+      product_id: number;
+      variant_id: number | null;
+      quantity: number;
+    }>;
+    const restockLegacy = db.prepare(
       "UPDATE products SET stock = stock + ?, updated_at = ? WHERE id = ?",
     );
+    const restockVariantRow = db.prepare(
+      "UPDATE product_variants SET stock = stock + ?, updated_at = ? WHERE id = ?",
+    );
     for (const item of items) {
-      if (Number.isInteger(item.quantity) && item.quantity > 0) {
-        restock.run(item.quantity, now, item.product_id);
+      if (!Number.isInteger(item.quantity) || item.quantity <= 0) continue;
+      const variantId = item.variant_id ?? defaultVariant(item.product_id)?.id ?? null;
+      if (variantId === null) {
+        restockLegacy.run(item.quantity, now, item.product_id);
+        continue;
       }
+      restockVariantRow.run(item.quantity, now, variantId);
+      recomputeProductStock(item.product_id);
     }
 
     const adminNote = expectedUserId === null ? (note ?? "").trim().slice(0, 500) : "";

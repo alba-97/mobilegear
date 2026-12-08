@@ -222,3 +222,62 @@ describe("Cart - Branch Coverage", () => {
     expect(screen.getByTestId("cart-item")).toBeInTheDocument();
   });
 });
+
+const variantLine = (variantId: number, variantLabel: string, quantity: number): CartItem => ({
+  id: 1,
+  name: "Phone",
+  description: "A phone",
+  price: 100 + variantId,
+  category: "smartphone",
+  stock: 3,
+  quantity,
+  img: "/phone.jpg",
+  variantId,
+  variantLabel,
+});
+
+describe("Cart - variants", () => {
+  it("renders two variant lines of one product with their labels", () => {
+    renderWithProviders(createStore([variantLine(11, "Blue", 1), variantLine(12, "Black", 2)]));
+    expect(screen.getAllByTestId("cart-item")).toHaveLength(2);
+    expect(screen.getAllByTestId("cart-item-variant")[0]).toHaveTextContent("Blue");
+    expect(screen.getAllByTestId("cart-item-variant")[1]).toHaveTextContent("Black");
+  });
+
+  it("stops incrementing at the variant stock", () => {
+    renderWithProviders(createStore([variantLine(11, "Blue", 3)]));
+    expect(screen.getByTestId("quantity-increment")).toBeDisabled();
+  });
+
+  it("removes only the selected variant line", () => {
+    renderWithProviders(createStore([variantLine(11, "Blue", 1), variantLine(12, "Black", 1)]));
+    fireEvent.click(screen.getAllByTestId("remove-item")[0]);
+    expect(screen.getAllByTestId("cart-item")).toHaveLength(1);
+    expect(screen.getByTestId("cart-item-variant")).toHaveTextContent("Black");
+  });
+
+  it("hides the internal Default placeholder label", () => {
+    renderWithProviders(createStore([variantLine(11, "Default", 1)]));
+    expect(screen.queryByTestId("cart-item-variant")).not.toBeInTheDocument();
+  });
+
+  it("hides the label when the product has a single active variant", () => {
+    const line = {
+      ...variantLine(11, "Blue", 1),
+      variants: [
+        {
+          id: 11,
+          productId: 1,
+          name: "Blue",
+          sku: "PHONE-BLUE",
+          price: 111,
+          stock: 3,
+          img: "/phone.jpg",
+          active: true,
+        },
+      ],
+    };
+    renderWithProviders(createStore([line]));
+    expect(screen.queryByTestId("cart-item-variant")).not.toBeInTheDocument();
+  });
+});

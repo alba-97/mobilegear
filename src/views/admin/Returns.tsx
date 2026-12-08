@@ -6,6 +6,7 @@ import { RootState, AppDispatch } from "../../store";
 import { fetchAllReturns, decideReturn, setReturnFilter } from "../../store/slices/returnsSlice";
 import AdminLayout from "../../components/AdminLayout";
 import Spinner from "../../components/Spinner";
+import { displayVariantLabel } from "../../utils/variantLabel";
 
 const FILTERS = ["", "requested", "approved", "rejected", "refunded"];
 
@@ -90,7 +91,12 @@ const AdminReturns: React.FC = () => {
                 </span>
               </div>
               <p className="text-[#9B9BAD] font-body text-sm mb-1">
-                {item.items.map((line) => `${line.productName} × ${line.quantity}`).join(", ")}
+                {item.items
+                  .map((line) => {
+                    const variantLabel = displayVariantLabel(line.variantLabel);
+                    return `${line.productName}${variantLabel ? ` — ${variantLabel}` : ""} × ${line.quantity}`;
+                  })
+                  .join(", ")}
               </p>
               <p className="text-[#7A7A8C] font-body text-sm mb-4">“{item.reason}”</p>
               <div className="flex justify-between items-center">

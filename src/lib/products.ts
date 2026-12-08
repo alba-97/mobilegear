@@ -1,4 +1,13 @@
 import { getDb } from "./db";
+import {
+  createVariant,
+  defaultVariant,
+  listVariants,
+  recomputeProductStock,
+  updateVariant,
+  VariantError,
+  type VariantJson,
+} from "./variants";
 
 export interface ProductJson {
   id: number;
@@ -10,6 +19,9 @@ export interface ProductJson {
   img: string;
   createdAt: string;
   updatedAt: string;
+  variants: VariantJson[];
+  defaultVariantId: number | null;
+  variantCount: number;
 }
 
 interface ProductRow {
@@ -27,16 +39,22 @@ interface ProductRow {
 const VALID_SORT_FIELDS = ["id", "name", "price", "category", "stock", "createdAt"] as const;
 
 function toJson(row: ProductRow): ProductJson {
+  const allVariants = listVariants(row.id);
+  const variants = allVariants.filter((variant) => variant.active);
+  const fallback = variants[0] ?? allVariants[0] ?? null;
   return {
     id: row.id,
     name: row.name,
     description: row.description,
-    price: row.price,
+    price: fallback ? fallback.price : row.price,
     category: row.category,
     stock: row.stock,
     img: row.img,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    variants,
+    defaultVariantId: variants[0]?.id ?? null,
+    variantCount: allVariants.length,
   };
 }
 
@@ -165,21 +183,41 @@ export interface ProductInput {
 export function createProduct(input: ProductInput): ProductJson {
   const db = getDb();
   const now = new Date().toISOString();
-  const result = db
-    .prepare(
-      "INSERT INTO products (name, description, price, category, stock, img, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .run(
-      input.name,
-      input.description,
-      input.price,
-      input.category,
-      input.stock,
-      input.img,
-      now,
-      now,
+  let productId = 0;
+  db.exec("BEGIN;");
+  try {
+    const result = db
+      .prepare(
+        "INSERT INTO products (name, description, price, category, stock, img, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        input.name,
+        input.description,
+        input.price,
+        input.category,
+        input.stock,
+        input.img,
+        now,
+        now,
+      );
+    productId = Number(result.lastInsertRowid);
+    createVariant(
+      productId,
+      {
+        name: "Default",
+        sku: `P${productId}-DEFAULT`,
+        price: input.price,
+        stock: input.stock,
+        img: input.img,
+      },
+      { transaction: false },
     );
-  const created = getProduct(Number(result.lastInsertRowid));
+    db.exec("COMMIT;");
+  } catch (error) {
+    db.exec("ROLLBACK;");
+    throw error;
+  }
+  const created = getProduct(productId);
   if (!created) throw new Error("Failed to create product");
   return created;
 }
@@ -190,9 +228,34 @@ export function updateProduct(id: number, input: Partial<ProductInput>): Product
   if (!existing) return null;
   const next = { ...existing, ...input };
   const now = new Date().toISOString();
-  db.prepare(
-    "UPDATE products SET name = ?, description = ?, price = ?, category = ?, stock = ?, img = ?, updated_at = ? WHERE id = ?",
-  ).run(next.name, next.description, next.price, next.category, next.stock, next.img, now, id);
+  const fallback = defaultVariant(id);
+  const variantCount = listVariants(id).length;
+  if (variantCount > 1 && (input.price !== undefined || input.stock !== undefined)) {
+    throw new VariantError(
+      409,
+      "Product has multiple variants; update price or stock through the variant endpoints",
+    );
+  }
+  const variantUpdate: { price?: number; stock?: number; img?: string } = {};
+  if (input.price !== undefined) variantUpdate.price = input.price;
+  if (input.stock !== undefined) variantUpdate.stock = input.stock;
+  // For multi-variant products the image is product-level only; never overwrite
+  // a per-variant image from the legacy product form.
+  if (input.img !== undefined && variantCount <= 1) variantUpdate.img = input.img;
+  db.exec("BEGIN;");
+  try {
+    db.prepare(
+      "UPDATE products SET name = ?, description = ?, category = ?, img = ?, updated_at = ? WHERE id = ?",
+    ).run(next.name, next.description, next.category, next.img, now, id);
+    if (fallback && Object.keys(variantUpdate).length > 0) {
+      updateVariant(id, fallback.id, variantUpdate, { transaction: false });
+    }
+    recomputeProductStock(id);
+    db.exec("COMMIT;");
+  } catch (error) {
+    db.exec("ROLLBACK;");
+    throw error;
+  }
   return getProduct(id);
 }
 

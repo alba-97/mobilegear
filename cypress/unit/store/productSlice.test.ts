@@ -148,6 +148,18 @@ describe("productSlice", () => {
 
       expect(store.getState().products.selectedProduct?.name).toBe("Updated");
     });
+
+    it("stores the server message when the update is rejected", async () => {
+      mockedService.update.mockRejectedValue({
+        isAxiosError: true,
+        response: { status: 409, data: { message: "Multiple variants" } },
+      });
+      const store = createStore();
+
+      await store.dispatch(updateProduct({ id: 1, product: { name: "Updated" } }));
+
+      expect(store.getState().products.error).toBe("Multiple variants");
+    });
   });
 
   describe("deleteProduct", () => {

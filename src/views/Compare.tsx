@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from "react-redux";
 import Link from "next/link";
 import { RootState, AppDispatch } from "../store";
 import { removeFromCompare, clearCompare } from "../store/slices/compareSlice";
-import { addToCart } from "../store/slices/cartSlice";
+import { addToCart, cartPayloadForProduct } from "../store/slices/cartSlice";
 
 const rows: Array<{
   label: string;
@@ -142,7 +142,7 @@ const Compare: React.FC = () => {
                       data-test="compare-add-to-cart"
                       type="button"
                       disabled={product.stock === 0}
-                      onClick={() => dispatch(addToCart(product))}
+                      onClick={() => dispatch(addToCart(cartPayloadForProduct(product)))}
                       className="w-full bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-40 disabled:cursor-not-allowed text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
                     >
                       Add to cart

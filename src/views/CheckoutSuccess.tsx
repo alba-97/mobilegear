@@ -73,6 +73,7 @@ const CheckoutSuccess: React.FC = () => {
           createOrder({
             items: items.map((item) => ({
               productId: item.id,
+              variantId: item.variantId,
               quantity: item.quantity,
               price: item.price,
             })),

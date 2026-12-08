@@ -1,5 +1,5 @@
 import { getDb } from "./db";
-import type { ProductJson } from "./products";
+import { getProduct, type ProductJson } from "./products";
 
 export interface WishlistItem {
   id: number;
@@ -13,41 +13,12 @@ export function listWishlist(userId: number): WishlistItem[] {
   const rows = db
     .prepare("SELECT * FROM wishlist_items WHERE user_id = ? ORDER BY id DESC")
     .all(userId) as unknown as Array<{ id: number; product_id: number; created_at: string }>;
-  return rows.map((row) => {
-    const product = db
-      .prepare("SELECT * FROM products WHERE id = ?")
-      .get(row.product_id) as unknown as
-      | {
-          id: number;
-          name: string;
-          description: string;
-          price: number;
-          category: string;
-          stock: number;
-          img: string;
-          created_at: string;
-          updated_at: string;
-        }
-      | undefined;
-    return {
-      id: row.id,
-      productId: row.product_id,
-      createdAt: row.created_at,
-      product: product
-        ? {
-            id: product.id,
-            name: product.name,
-            description: product.description,
-            price: product.price,
-            category: product.category,
-            stock: product.stock,
-            img: product.img,
-            createdAt: product.created_at,
-            updatedAt: product.updated_at,
-          }
-        : null,
-    };
-  });
+  return rows.map((row) => ({
+    id: row.id,
+    productId: row.product_id,
+    createdAt: row.created_at,
+    product: getProduct(row.product_id),
+  }));
 }
 
 export function wishlistIds(userId: number): number[] {

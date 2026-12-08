@@ -4,6 +4,8 @@ import { Product } from "./product";
 
 export interface OrderItem {
   productId: number;
+  variantId?: number | null;
+  variantLabel?: string;
   quantity: number;
   price: number;
   product?: Product;
