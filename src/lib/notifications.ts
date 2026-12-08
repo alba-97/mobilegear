@@ -1,4 +1,6 @@
+import type { ClientSession } from "mongodb";
 import { getDb } from "./db";
+import { nextId } from "./ids";
 
 export type NotificationKind =
   | "order_placed"
@@ -18,8 +20,9 @@ export interface NotificationJson {
   createdAt: string;
 }
 
-interface NotificationRow {
-  id: number;
+export interface NotificationDoc {
+  _id: number;
+  user_id: number;
   kind: NotificationKind;
   title: string;
   body: string;
@@ -28,47 +31,51 @@ interface NotificationRow {
   created_at: string;
 }
 
-function toJson(row: NotificationRow): NotificationJson {
+function toJson(row: NotificationDoc): NotificationJson {
   return {
-    id: row.id,
+    id: row._id,
     kind: row.kind,
     title: row.title,
     body: row.body,
     link: row.link,
-    readAt: row.read_at,
+    readAt: row.read_at ?? null,
     createdAt: row.created_at,
   };
 }
 
-export function notify(
+export async function notify(
   userId: number,
   kind: NotificationKind,
   title: string,
   body = "",
   link = "",
   at?: string,
-): NotificationJson {
-  const db = getDb();
+  session?: ClientSession,
+): Promise<NotificationJson> {
+  const db = await getDb();
   const now = at ?? new Date().toISOString();
-  const id = Number(
-    db
-      .prepare(
-        "INSERT INTO notifications (user_id, kind, title, body, link, read_at, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)",
-      )
-      .run(userId, kind, title, body, link, now).lastInsertRowid,
-  );
-  const row = db
-    .prepare("SELECT * FROM notifications WHERE id = ?")
-    .get(id) as unknown as NotificationRow;
-  return toJson(row);
+  const _id = await nextId("notifications", session);
+  const doc: NotificationDoc = {
+    _id,
+    user_id: userId,
+    kind,
+    title,
+    body,
+    link,
+    read_at: null,
+    created_at: now,
+  };
+  await db.collection<NotificationDoc>("notifications").insertOne(doc, { session });
+  return toJson(doc);
 }
 
-export function notifyOrderCancelled(
+export async function notifyOrderCancelled(
   userId: number | null | undefined,
   orderId: number,
   body: string,
   at?: string,
-): NotificationJson | null {
+  session?: ClientSession,
+): Promise<NotificationJson | null> {
   if (typeof userId !== "number" || !Number.isInteger(userId) || userId <= 0) return null;
   return notify(
     userId,
@@ -77,50 +84,58 @@ export function notifyOrderCancelled(
     body,
     `/orders/${orderId}`,
     at,
+    session,
   );
 }
 
-export function notifyAdmins(
+export async function notifyAdmins(
   kind: NotificationKind,
   title: string,
   body = "",
   link = "",
   at?: string,
-): void {
-  const db = getDb();
-  const admins = db.prepare("SELECT id FROM users WHERE role = 'admin'").all() as unknown as Array<{
-    id: number;
-  }>;
+  session?: ClientSession,
+): Promise<void> {
+  const db = await getDb();
+  const admins = await db
+    .collection<{ _id: number }>("users")
+    .find({ role: "admin" }, { session, projection: { _id: 1 } })
+    .toArray();
   for (const admin of admins) {
-    notify(admin.id, kind, title, body, link, at);
+    await notify(admin._id, kind, title, body, link, at, session);
   }
 }
 
-export function listNotifications(
+export async function listNotifications(
   userId: number,
   unreadOnly = false,
-): { notifications: NotificationJson[]; unread: number } {
-  const db = getDb();
-  const where = unreadOnly ? "WHERE user_id = ? AND read_at IS NULL" : "WHERE user_id = ?";
-  const rows = db
-    .prepare(`SELECT * FROM notifications ${where} ORDER BY id DESC LIMIT 100`)
-    .all(userId) as unknown as NotificationRow[];
-  const unreadRow = db
-    .prepare("SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND read_at IS NULL")
-    .get(userId) as unknown as { count: number };
-  return { notifications: rows.map(toJson), unread: unreadRow.count };
+): Promise<{ notifications: NotificationJson[]; unread: number }> {
+  const db = await getDb();
+  const notifications = db.collection<NotificationDoc>("notifications");
+  const filter: Record<string, unknown> = { user_id: userId };
+  if (unreadOnly) filter.read_at = null;
+  const [rows, unread] = await Promise.all([
+    notifications.find(filter).sort({ _id: -1 }).limit(100).toArray(),
+    notifications.countDocuments({ user_id: userId, read_at: null }),
+  ]);
+  return { notifications: rows.map(toJson), unread };
 }
 
-export function markNotificationRead(userId: number, id: number): boolean {
-  const result = getDb()
-    .prepare("UPDATE notifications SET read_at = ? WHERE id = ? AND user_id = ?")
-    .run(new Date().toISOString(), id, userId);
-  return Number(result.changes) > 0;
+export async function markNotificationRead(userId: number, id: number): Promise<boolean> {
+  const db = await getDb();
+  const result = await db
+    .collection<NotificationDoc>("notifications")
+    .updateOne({ _id: id, user_id: userId }, { $set: { read_at: new Date().toISOString() } });
+  return result.matchedCount > 0;
 }
 
-export function markAllNotificationsRead(userId: number): number {
-  const result = getDb()
-    .prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL")
-    .run(new Date().toISOString(), userId);
-  return Number(result.changes);
+export async function markAllNotificationsRead(userId: number): Promise<number> {
+  const db = await getDb();
+  const result = await db
+    .collection<NotificationDoc>("notifications")
+    .updateMany(
+      { user_id: userId, read_at: null },
+      { $set: { read_at: new Date().toISOString() } },
+    );
+  return result.modifiedCount;
 }

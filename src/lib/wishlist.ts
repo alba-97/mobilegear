@@ -1,5 +1,6 @@
-import { getDb } from "./db";
-import { getProduct, type ProductJson } from "./products";
+import { getDb, isDuplicateKey } from "./db";
+import { nextId } from "./ids";
+import { getProductsByIds, type ProductJson } from "./products";
 
 export interface WishlistItem {
   id: number;
@@ -8,42 +9,63 @@ export interface WishlistItem {
   product: ProductJson | null;
 }
 
-export function listWishlist(userId: number): WishlistItem[] {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT * FROM wishlist_items WHERE user_id = ? ORDER BY id DESC")
-    .all(userId) as unknown as Array<{ id: number; product_id: number; created_at: string }>;
+interface WishlistDoc {
+  _id: number;
+  user_id: number;
+  product_id: number;
+  created_at: string;
+}
+
+export async function listWishlist(userId: number): Promise<WishlistItem[]> {
+  const db = await getDb();
+  const rows = await db
+    .collection<WishlistDoc>("wishlist_items")
+    .find({ user_id: userId })
+    .sort({ _id: -1 })
+    .toArray();
+  const products = await getProductsByIds(rows.map((row) => row.product_id));
   return rows.map((row) => ({
-    id: row.id,
+    id: row._id,
     productId: row.product_id,
     createdAt: row.created_at,
-    product: getProduct(row.product_id),
+    product: products.get(row.product_id) ?? null,
   }));
 }
 
-export function wishlistIds(userId: number): number[] {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT product_id FROM wishlist_items WHERE user_id = ?")
-    .all(userId) as unknown as Array<{
-    product_id: number;
-  }>;
+export async function wishlistIds(userId: number): Promise<number[]> {
+  const db = await getDb();
+  const rows = await db
+    .collection<WishlistDoc>("wishlist_items")
+    .find({ user_id: userId }, { projection: { product_id: 1 } })
+    .toArray();
   return rows.map((row) => row.product_id);
 }
 
-export function addWishlistItem(userId: number, productId: number): boolean {
-  const db = getDb();
-  const product = db.prepare("SELECT id FROM products WHERE id = ?").get(productId);
+export async function addWishlistItem(userId: number, productId: number): Promise<boolean> {
+  const db = await getDb();
+  const product = await db
+    .collection<{ _id: number }>("products")
+    .findOne({ _id: productId }, { projection: { _id: 1 } });
   if (!product) return false;
-  db.prepare(
-    "INSERT OR IGNORE INTO wishlist_items (user_id, product_id, created_at) VALUES (?, ?, ?)",
-  ).run(userId, productId, new Date().toISOString());
+  const _id = await nextId("wishlist_items");
+  try {
+    await db.collection<WishlistDoc>("wishlist_items").insertOne({
+      _id,
+      user_id: userId,
+      product_id: productId,
+      created_at: new Date().toISOString(),
+    });
+  } catch (error) {
+    // A duplicate wishlist row is a silent no-op (matches INSERT OR IGNORE).
+    if (!isDuplicateKey(error)) throw error;
+  }
   return true;
 }
 
-export function removeWishlistItem(userId: number, productId: number): boolean {
-  const result = getDb()
-    .prepare("DELETE FROM wishlist_items WHERE user_id = ? AND product_id = ?")
-    .run(userId, productId);
-  return Number(result.changes) > 0;
+export async function removeWishlistItem(userId: number, productId: number): Promise<boolean> {
+  const db = await getDb();
+  const result = await db
+    .collection<WishlistDoc>("wishlist_items")
+    .deleteOne({ user_id: userId, product_id: productId });
+  return result.deletedCount > 0;
 }

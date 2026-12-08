@@ -1,9 +1,20 @@
+import type { ClientSession, Filter } from "mongodb";
 import { getDb } from "./db";
-import { getProduct } from "./products";
-import { defaultVariant, getVariant, listVariants, recomputeProductStock } from "./variants";
+import { nextId } from "./ids";
+import { productJson, getProduct, type ProductDoc } from "./products";
+import {
+  defaultVariant,
+  getVariant,
+  listVariants,
+  recomputeProductStock,
+  variantJson,
+  type VariantDoc,
+  type VariantJson,
+} from "./variants";
 import { quoteDiscount, consumeCoupon } from "./coupons";
-import { notify, notifyAdmins, notifyOrderCancelled } from "./notifications";
+import { notify, notifyOrderCancelled } from "./notifications";
 import { shippingMethod } from "./shipping";
+import { withTransaction } from "./tx";
 
 export interface OrderItemJson {
   id: number;
@@ -90,8 +101,8 @@ const STATUS_TRANSITIONS: Record<string, string[]> = {
   completed: [],
 };
 
-interface OrderRow {
-  id: number;
+export interface OrderDoc {
+  _id: number;
   user_id: number | null;
   status: string;
   total: number;
@@ -107,81 +118,143 @@ interface OrderRow {
   updated_at: string;
 }
 
-export function logOrderEvent(orderId: number, status: string, note = "", at?: string): void {
-  getDb()
-    .prepare("INSERT INTO order_events (order_id, status, note, created_at) VALUES (?, ?, ?, ?)")
-    .run(orderId, status, note, at ?? new Date().toISOString());
+interface CartItemDoc {
+  _id: number;
+  order_id: number;
+  product_id: number;
+  variant_id: number | null;
+  variant_label: string;
+  quantity: number;
+  price: number;
+  created_at: string;
+  updated_at: string;
 }
 
-export function listOrderEvents(orderId: number): OrderEventJson[] {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT * FROM order_events WHERE order_id = ? ORDER BY id ASC")
-    .all(orderId) as unknown as Array<{
-    id: number;
-    status: string;
-    note: string;
-    created_at: string;
-  }>;
+interface OrderEventDoc {
+  _id: number;
+  order_id: number;
+  status: string;
+  note: string;
+  created_at: string;
+}
+
+interface ShippingAddressDoc {
+  _id: number;
+  street: string;
+  city: string;
+  state: string;
+  zip_code: string;
+  country: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function logOrderEvent(
+  orderId: number,
+  status: string,
+  note = "",
+  at?: string,
+  session?: ClientSession,
+): Promise<void> {
+  const db = await getDb();
+  const _id = await nextId("order_events", session);
+  await db.collection<OrderEventDoc>("order_events").insertOne(
+    {
+      _id,
+      order_id: orderId,
+      status,
+      note,
+      created_at: at ?? new Date().toISOString(),
+    },
+    { session },
+  );
+}
+
+export async function listOrderEvents(orderId: number): Promise<OrderEventJson[]> {
+  const db = await getDb();
+  const rows = await db
+    .collection<OrderEventDoc>("order_events")
+    .find({ order_id: orderId })
+    .sort({ _id: 1 })
+    .toArray();
   return rows.map((row) => ({
-    id: row.id,
+    id: row._id,
     status: row.status,
     note: row.note,
     createdAt: row.created_at,
   }));
 }
 
-export function assembleOrder(orderId: number): OrderJson | null {
-  const db = getDb();
-  const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId) as unknown as
-    OrderRow | undefined;
-  if (!row) return null;
-  const items = db
-    .prepare("SELECT * FROM cart_items WHERE order_id = ?")
-    .all(orderId) as unknown as Array<{
-    id: number;
-    order_id: number;
-    product_id: number;
-    variant_id: number | null;
-    variant_label: string;
-    quantity: number;
-    price: number;
-    created_at: string;
-    updated_at: string;
-  }>;
-  const address = db
-    .prepare("SELECT * FROM shipping_addresses WHERE id = ?")
-    .get(row.shipping_address_id) as unknown as
-    | {
-        id: number;
-        street: string;
-        city: string;
-        state: string;
-        zip_code: string;
-        country: string;
-      }
-    | undefined;
+export async function assembleOrder(orderId: number): Promise<OrderJson | null> {
+  const db = await getDb();
+  const order = await db.collection<OrderDoc>("orders").findOne({ _id: orderId });
+  if (!order) return null;
+
+  const [items, events, address] = await Promise.all([
+    db.collection<CartItemDoc>("cart_items").find({ order_id: orderId }).sort({ _id: 1 }).toArray(),
+    db
+      .collection<OrderEventDoc>("order_events")
+      .find({ order_id: orderId })
+      .sort({ _id: 1 })
+      .toArray(),
+    db
+      .collection<ShippingAddressDoc>("shipping_addresses")
+      .findOne({ _id: order.shipping_address_id }),
+  ]);
+
+  const productIds = [...new Set(items.map((item) => item.product_id))];
+  const [productDocs, variantDocs] = await Promise.all([
+    productIds.length
+      ? db.collection<ProductDoc>("products").find({ _id: { $in: productIds } }).toArray()
+      : Promise.resolve([] as ProductDoc[]),
+    productIds.length
+      ? db
+          .collection<VariantDoc>("product_variants")
+          .find({ product_id: { $in: productIds } })
+          .sort({ _id: 1 })
+          .toArray()
+      : Promise.resolve([] as VariantDoc[]),
+  ]);
+
+  const variantsByProduct = new Map<number, VariantJson[]>();
+  for (const doc of variantDocs) {
+    const variant = variantJson(doc);
+    const list = variantsByProduct.get(variant.productId) ?? [];
+    list.push(variant);
+    variantsByProduct.set(variant.productId, list);
+  }
+  const productMap = new Map(
+    productDocs.map((doc) => [
+      doc._id,
+      productJson(doc, variantsByProduct.get(doc._id) ?? []),
+    ]),
+  );
 
   return {
-    id: row.id,
-    userId: row.user_id,
-    status: row.status,
-    total: row.total,
-    paymentIntentId: row.payment_intent_id,
-    shippingAddressId: row.shipping_address_id,
-    couponCode: row.coupon_code ?? "",
-    discount: row.discount ?? 0,
-    trackingRef: row.tracking_ref ?? "",
-    shippingMethod: row.shipping_method ?? "standard",
-    shippingCost: row.shipping_cost ?? 0,
-    ...(row.user_id === null ? { guestEmail: row.guest_email ?? "" } : {}),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    events: listOrderEvents(row.id),
+    id: order._id,
+    userId: order.user_id,
+    status: order.status,
+    total: order.total,
+    paymentIntentId: order.payment_intent_id,
+    shippingAddressId: order.shipping_address_id,
+    couponCode: order.coupon_code ?? "",
+    discount: order.discount ?? 0,
+    trackingRef: order.tracking_ref ?? "",
+    shippingMethod: order.shipping_method ?? "standard",
+    shippingCost: order.shipping_cost ?? 0,
+    ...(order.user_id === null ? { guestEmail: order.guest_email ?? "" } : {}),
+    createdAt: order.created_at,
+    updatedAt: order.updated_at,
+    events: events.map((event) => ({
+      id: event._id,
+      status: event.status,
+      note: event.note,
+      createdAt: event.created_at,
+    })),
     items: items.map((item) => {
-      const product = getProduct(item.product_id);
+      const product = productMap.get(item.product_id) ?? null;
       return {
-        id: item.id,
+        id: item._id,
         orderId: item.order_id,
         productId: item.product_id,
         variantId: item.variant_id ?? null,
@@ -207,7 +280,7 @@ export function assembleOrder(orderId: number): OrderJson | null {
     }),
     shippingAddress: address
       ? {
-          id: address.id,
+          id: address._id,
           street: address.street,
           city: address.city,
           state: address.state,
@@ -242,7 +315,9 @@ export interface ResolvedCheckoutItem {
  */
 const MAX_CHECKOUT_LINES = 100;
 
-export function resolveCheckoutItems(items: CheckoutItemInput[]): ResolvedCheckoutItem[] {
+export async function resolveCheckoutItems(
+  items: CheckoutItemInput[],
+): Promise<ResolvedCheckoutItem[]> {
   if (!items || !Array.isArray(items) || items.length === 0) {
     throw new ShopError(400, "Invalid items array");
   }
@@ -273,7 +348,7 @@ export function resolveCheckoutItems(items: CheckoutItemInput[]): ResolvedChecko
     if (!Number.isInteger(item.productId) || item.productId <= 0) {
       throw new ShopError(400, `Product with id ${item.productId} not found`);
     }
-    const product = getProduct(item.productId);
+    const product = await getProduct(item.productId);
     if (!product) {
       throw new ShopError(400, `Product with id ${item.productId} not found`);
     }
@@ -285,13 +360,13 @@ export function resolveCheckoutItems(items: CheckoutItemInput[]): ResolvedChecko
       if (!Number.isInteger(item.variantId) || item.variantId <= 0) {
         throw new ShopError(400, `Invalid variant for product ${item.productId}`);
       }
-      variant = getVariant(item.variantId);
+      variant = await getVariant(item.variantId);
       if (!variant || variant.productId !== item.productId) {
         throw new ShopError(400, `Invalid variant for product ${item.productId}`);
       }
       if (!variant.active) throw new ShopError(400, "Variant is not available");
     } else {
-      const active = listVariants(item.productId, { activeOnly: true });
+      const active = await listVariants(item.productId, { activeOnly: true });
       if (active.length > 1) throw new ShopError(400, "Variant required");
       if (active.length === 0) throw new ShopError(400, "Variant is not available");
       variant = active[0];
@@ -366,11 +441,12 @@ export function isCompleteShippingAddress(address: unknown): boolean {
   );
 }
 
-export function createOrder(buyerInput: OrderBuyer | number, input: CreateOrderInput): OrderJson {
-  const db = getDb();
+export async function createOrder(
+  buyerInput: OrderBuyer | number,
+  input: CreateOrderInput,
+): Promise<OrderJson> {
   // Accept a bare user id for call sites/tests written before guest checkout.
-  const buyer: OrderBuyer =
-    typeof buyerInput === "number" ? { userId: buyerInput } : buyerInput;
+  const buyer: OrderBuyer = typeof buyerInput === "number" ? { userId: buyerInput } : buyerInput;
   if (!input.items || !Array.isArray(input.items) || input.items.length === 0) {
     throw new ShopError(400, "Invalid items array");
   }
@@ -382,7 +458,7 @@ export function createOrder(buyerInput: OrderBuyer | number, input: CreateOrderI
   if (!isCompleteShippingAddress(input.shippingAddress)) {
     throw new ShopError(400, ADDRESS_ERROR);
   }
-  const lines = resolveCheckoutItems(input.items);
+  const lines = await resolveCheckoutItems(input.items);
   const now = new Date().toISOString();
   const address = input.shippingAddress ?? {};
   const subtotal = Math.round(lines.reduce((sum, line) => sum + line.subtotal, 0) * 100) / 100;
@@ -390,7 +466,7 @@ export function createOrder(buyerInput: OrderBuyer | number, input: CreateOrderI
   let couponCode = "";
   let couponKind = "";
   if (input.couponCode) {
-    const quote = quoteDiscount(input.couponCode, subtotal, new Date(now));
+    const quote = await quoteDiscount(input.couponCode, subtotal, new Date(now));
     discount = quote.discount;
     couponCode = quote.code;
     couponKind = quote.kind;
@@ -402,97 +478,131 @@ export function createOrder(buyerInput: OrderBuyer | number, input: CreateOrderI
   if (!Number.isFinite(submittedTotal) || Math.abs(submittedTotal - expectedTotal) > 0.01) {
     throw new ShopError(400, "Order total does not match");
   }
-  db.exec("BEGIN;");
-  try {
-    const addressId = Number(
-      db
-        .prepare(
-          "INSERT INTO shipping_addresses (street, city, state, zip_code, country, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .run(
-          address.street ?? "",
-          address.city ?? "",
-          address.state ?? "",
-          address.zipCode ?? "",
-          address.country ?? "",
-          now,
-          now,
-        ).lastInsertRowid,
+
+  let orderId = 0;
+  await withTransaction(async (session) => {
+    const db = await getDb();
+    const addressId = await nextId("shipping_addresses", session);
+    await db.collection<ShippingAddressDoc>("shipping_addresses").insertOne(
+      {
+        _id: addressId,
+        street: address.street ?? "",
+        city: address.city ?? "",
+        state: address.state ?? "",
+        zip_code: address.zipCode ?? "",
+        country: address.country ?? "",
+        created_at: now,
+        updated_at: now,
+      },
+      { session },
     );
-    const orderId = Number(
-      db
-        .prepare(
-          "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, shipping_method, shipping_cost, guest_email, created_at, updated_at) VALUES (?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .run(
-          buyer.userId,
-          input.totalAmount,
-          input.paymentIntentId ?? "",
-          addressId,
-          couponCode,
-          discount,
-          method.id,
-          shipCost,
-          guestEmail ?? "",
-          now,
-          now,
-        ).lastInsertRowid,
+
+    orderId = await nextId("orders", session);
+    await db.collection<OrderDoc>("orders").insertOne(
+      {
+        _id: orderId,
+        user_id: buyer.userId,
+        status: "pending",
+        total: input.totalAmount,
+        payment_intent_id: input.paymentIntentId ?? "",
+        shipping_address_id: addressId,
+        coupon_code: couponCode,
+        discount,
+        tracking_ref: "",
+        shipping_method: method.id,
+        shipping_cost: shipCost,
+        guest_email: guestEmail ?? "",
+        created_at: now,
+        updated_at: now,
+      },
+      { session },
     );
-    const insertItem = db.prepare(
-      "INSERT INTO cart_items (order_id, product_id, variant_id, variant_label, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    );
-    const decrementVariant = db.prepare(
-      "UPDATE product_variants SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
-    );
+
+    const admins = await db
+      .collection<{ _id: number }>("users")
+      .find({ role: "admin" }, { session, projection: { _id: 1 } })
+      .toArray();
     const touchedProducts = new Set<number>();
+
     for (const line of lines) {
-      insertItem.run(
-        orderId,
-        line.productId,
-        line.variantId,
-        line.variantLabel,
-        line.quantity,
-        line.price,
-        now,
-        now,
+      const itemId = await nextId("cart_items", session);
+      await db.collection<CartItemDoc>("cart_items").insertOne(
+        {
+          _id: itemId,
+          order_id: orderId,
+          product_id: line.productId,
+          variant_id: line.variantId,
+          variant_label: line.variantLabel,
+          quantity: line.quantity,
+          price: line.price,
+          created_at: now,
+          updated_at: now,
+        },
+        { session },
       );
-      const decrement = decrementVariant.run(line.quantity, now, line.variantId, line.quantity);
-      if (Number(decrement.changes) !== 1) {
+
+      const before = await db
+        .collection<VariantDoc>("product_variants")
+        .findOne({ _id: line.variantId }, { session, projection: { stock: 1 } });
+      const preStock = before?.stock ?? 0;
+
+      const decrement = await db.collection<VariantDoc>("product_variants").updateOne(
+        {
+          _id: line.variantId,
+          product_id: line.productId,
+          active: true,
+          stock: { $gte: line.quantity },
+        },
+        { $inc: { stock: -line.quantity }, $set: { updated_at: now } },
+        { session },
+      );
+      if (decrement.modifiedCount !== 1) {
         throw new ShopError(400, `Insufficient stock for product ${line.productId}`);
       }
       touchedProducts.add(line.productId);
-      const after = getVariant(line.variantId);
-      if (after && after.stock <= 5 && after.stock + line.quantity > 5) {
-        notifyAdmins(
-          "stock_low",
-          `${line.productName} — ${line.variantLabel} is low on stock`,
-          `Only ${after.stock} left for this variant.`,
-          "/admin/inventory",
-          now,
-        );
+
+      const postStock = preStock - line.quantity;
+      if (preStock > 5 && postStock <= 5) {
+        for (const admin of admins) {
+          await notify(
+            admin._id,
+            "stock_low",
+            `${line.productName} — ${line.variantLabel} is low on stock`,
+            `Only ${postStock} left for this variant.`,
+            "/admin/inventory",
+            now,
+            session,
+          );
+        }
       }
     }
-    for (const productId of touchedProducts) recomputeProductStock(productId);
-    if (couponCode) consumeCoupon(couponCode);
-    logOrderEvent(orderId, "pending", couponCode ? `Coupon ${couponCode} applied` : "", now);
-    db.exec("COMMIT;");
-    const created = assembleOrder(orderId);
-    if (!created) throw new ShopError(500, "Failed to create order");
-    if (buyer.userId !== null) {
-      notify(
-        buyer.userId,
-        "order_placed",
-        `Order #${orderId} confirmed`,
-        `Total $${created.total.toFixed(2)}.`,
-        "/orders",
-        now,
-      );
+
+    for (const productId of touchedProducts) {
+      await recomputeProductStock(productId, session);
     }
-    return created;
-  } catch (error) {
-    db.exec("ROLLBACK;");
-    throw error;
+    if (couponCode) await consumeCoupon(couponCode, session);
+    await logOrderEvent(
+      orderId,
+      "pending",
+      couponCode ? `Coupon ${couponCode} applied` : "",
+      now,
+      session,
+    );
+  });
+
+  const created = await assembleOrder(orderId);
+  if (!created) throw new ShopError(500, "Failed to create order");
+  if (buyer.userId !== null) {
+    await notify(
+      buyer.userId,
+      "order_placed",
+      `Order #${orderId} confirmed`,
+      `Total $${created.total.toFixed(2)}.`,
+      "/orders",
+      now,
+    );
   }
+  return created;
 }
 
 export interface OrderQuery {
@@ -510,199 +620,195 @@ export interface OrderQuery {
 
 const ALLOWED_SORT = ["id", "createdAt", "status", "total"];
 const SORT_COLUMN: Record<string, string> = {
-  id: "id",
+  id: "_id",
   createdAt: "created_at",
   status: "status",
   total: "total",
 };
 
-export function listOrders(query: OrderQuery): {
+export async function listOrders(query: OrderQuery): Promise<{
   orders: OrderJson[];
   pagination: { total: number; totalPages: number; page: number; limit: number };
-} {
-  const db = getDb();
-  const conditions: string[] = [];
-  const args: Array<string | number> = [];
-  if (query.userId !== undefined) {
-    conditions.push("user_id = ?");
-    args.push(query.userId);
+}> {
+  const db = await getDb();
+  const filter: Filter<OrderDoc> = {};
+  if (query.userId !== undefined) filter.user_id = query.userId;
+  if (query.status) filter.status = query.status;
+  if (query.minTotal !== undefined || query.maxTotal !== undefined) {
+    const total: Record<string, number> = {};
+    if (query.minTotal !== undefined) total.$gte = query.minTotal;
+    if (query.maxTotal !== undefined) total.$lte = query.maxTotal;
+    filter.total = total as Filter<OrderDoc>["total"];
   }
-  if (query.status) {
-    conditions.push("status = ?");
-    args.push(query.status);
+  if (query.startDate || query.endDate) {
+    const createdAt: Record<string, string> = {};
+    if (query.startDate) createdAt.$gte = query.startDate;
+    if (query.endDate) createdAt.$lte = query.endDate;
+    filter.created_at = createdAt as Filter<OrderDoc>["created_at"];
   }
-  if (query.minTotal !== undefined) {
-    conditions.push("total >= ?");
-    args.push(query.minTotal);
-  }
-  if (query.maxTotal !== undefined) {
-    conditions.push("total <= ?");
-    args.push(query.maxTotal);
-  }
-  if (query.startDate) {
-    conditions.push("created_at >= ?");
-    args.push(query.startDate);
-  }
-  if (query.endDate) {
-    conditions.push("created_at <= ?");
-    args.push(query.endDate);
-  }
-  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
   const pageNumber = Math.max(1, Number(query.page) || 1);
   const perPage = Math.max(1, Math.min(50, Number(query.limit) || 10));
   const offset = (pageNumber - 1) * perPage;
   const sortBy = query.sortBy && ALLOWED_SORT.includes(query.sortBy) ? query.sortBy : "createdAt";
-  const direction = query.sortOrder === "asc" ? "ASC" : "DESC";
+  const direction = query.sortOrder === "asc" ? 1 : -1;
+  const column = SORT_COLUMN[sortBy];
+  const sort: Record<string, 1 | -1> =
+    column === "_id" ? { _id: direction } : { [column]: direction, _id: direction };
 
-  const countRow = db
-    .prepare(`SELECT COUNT(*) AS total FROM orders ${where}`)
-    .get(...args) as unknown as { total: number };
-  const rows = db
-    .prepare(
-      `SELECT * FROM orders ${where} ORDER BY ${SORT_COLUMN[sortBy]} ${direction} LIMIT ? OFFSET ?`,
-    )
-    .all(...args, perPage, offset) as unknown as OrderRow[];
+  const [total, rows] = await Promise.all([
+    db.collection<OrderDoc>("orders").countDocuments(filter),
+    db
+      .collection<OrderDoc>("orders")
+      .find(filter)
+      .sort(sort)
+      .skip(offset)
+      .limit(perPage)
+      .toArray(),
+  ]);
 
+  const orders = await Promise.all(rows.map((row) => assembleOrder(row._id)));
   return {
-    orders: rows
-      .map((row) => assembleOrder(row.id))
-      .filter((order): order is OrderJson => order !== null),
+    orders: orders.filter((order): order is OrderJson => order !== null),
     pagination: {
-      total: countRow.total,
-      totalPages: Math.ceil(countRow.total / perPage),
+      total,
+      totalPages: Math.ceil(total / perPage),
       page: pageNumber,
       limit: perPage,
     },
   };
 }
 
-export function getOrderForUser(orderId: number, userId: number): OrderJson | null {
-  // Retained deliberately as the user-scoped read accessor (spec R1/R8); the
-  // token-aware GET /api/orders/[id] route uses getOrderById instead.
-  const db = getDb();
-  const row = db
-    .prepare("SELECT * FROM orders WHERE id = ? AND user_id = ?")
-    .get(orderId, userId) as unknown as OrderRow | undefined;
+export async function getOrderForUser(orderId: number, userId: number): Promise<OrderJson | null> {
+  const db = await getDb();
+  const row = await db.collection<OrderDoc>("orders").findOne({ _id: orderId, user_id: userId });
   if (!row) return null;
-  return assembleOrder(row.id);
+  return assembleOrder(row._id);
 }
 
-export function getOrderById(orderId: number): OrderJson | null {
+export async function getOrderById(orderId: number): Promise<OrderJson | null> {
   return assembleOrder(orderId);
 }
 
-function cancelOrderTransaction(
+class CancelRaceError extends Error {}
+
+async function cancelOrderTransaction(
   orderId: number,
   expectedUserId: number | null,
   note?: string,
-): OrderJson {
-  const db = getDb();
-  let transactionOpen = true;
-  const rollback = () => {
-    if (transactionOpen) {
-      db.exec("ROLLBACK;");
-      transactionOpen = false;
-    }
-  };
-
-  db.exec("BEGIN IMMEDIATE;");
+): Promise<OrderJson> {
   try {
-    const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId) as unknown as
-      OrderRow | undefined;
-    if (!row || (expectedUserId !== null && row.user_id !== expectedUserId)) {
-      throw new ShopError(404, "Order not found");
-    }
-    if (row.status === "cancelled") {
-      rollback();
-      const current = assembleOrder(orderId);
-      if (!current) throw new ShopError(404, "Order not found");
-      return current;
-    }
-    if (!CANCELLABLE_STATUSES.includes(row.status)) {
-      throw new ShopError(409, "Order can no longer be cancelled");
-    }
-    const inFlight = db
-      .prepare(
-        "SELECT 1 AS found FROM returns WHERE order_id = ? AND status IN ('requested', 'approved') LIMIT 1",
-      )
-      .get(orderId);
-    if (inFlight) throw new ShopError(409, "A return is in progress for this order");
+    await withTransaction(async (session) => {
+      const db = await getDb();
+      const row = await db.collection<OrderDoc>("orders").findOne({ _id: orderId }, { session });
+      if (!row || (expectedUserId !== null && row.user_id !== expectedUserId)) {
+        throw new ShopError(404, "Order not found");
+      }
+      if (row.status === "cancelled") return;
+      if (!CANCELLABLE_STATUSES.includes(row.status)) {
+        throw new ShopError(409, "Order can no longer be cancelled");
+      }
+      const inFlight = await db
+        .collection("returns")
+        .findOne(
+          { order_id: orderId, status: { $in: ["requested", "approved"] } },
+          { session },
+        );
+      if (inFlight) throw new ShopError(409, "A return is in progress for this order");
 
-    const now = new Date().toISOString();
-    const updated = db
-      .prepare(
-        "UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND status IN ('pending', 'processing')",
-      )
-      .run(now, orderId);
-    if (Number(updated.changes) !== 1) {
-      rollback();
-      const current = db
-        .prepare("SELECT status FROM orders WHERE id = ?")
-        .get(orderId) as unknown as { status: string } | undefined;
+      const now = new Date().toISOString();
+      const updated = await db
+        .collection<OrderDoc>("orders")
+        .findOneAndUpdate(
+          { _id: orderId, status: { $in: ["pending", "processing"] } },
+          { $set: { status: "cancelled", updated_at: now } },
+          { session, returnDocument: "after" },
+        );
+      if (!updated) throw new CancelRaceError("cancel-race");
+
+      const items = await db
+        .collection<CartItemDoc>("cart_items")
+        .find({ order_id: orderId }, { session })
+        .sort({ _id: 1 })
+        .toArray();
+      const touchedProducts = new Set<number>();
+      for (const item of items) {
+        if (!Number.isInteger(item.quantity) || item.quantity <= 0) continue;
+        let variantId = item.variant_id ?? null;
+        if (variantId === null) {
+          const fallback = await defaultVariant(item.product_id, session);
+          variantId = fallback?.id ?? null;
+        }
+        if (variantId === null) {
+          await db
+            .collection<ProductDoc>("products")
+            .updateOne(
+              { _id: item.product_id },
+              { $inc: { stock: item.quantity }, $set: { updated_at: now } },
+              { session },
+            );
+          continue;
+        }
+        await db
+          .collection<VariantDoc>("product_variants")
+          .updateOne(
+            { _id: variantId },
+            { $inc: { stock: item.quantity }, $set: { updated_at: now } },
+            { session },
+          );
+        touchedProducts.add(item.product_id);
+      }
+      for (const productId of touchedProducts) {
+        await recomputeProductStock(productId, session);
+      }
+
+      const adminNote = expectedUserId === null ? (note ?? "").trim().slice(0, 500) : "";
+      const eventNote =
+        expectedUserId === null ? adminNote || "Cancelled by store" : "Cancelled by customer";
+      const notificationBody =
+        expectedUserId === null
+          ? adminNote || "Cancelled by the store."
+          : "You cancelled this order. Items are back in stock.";
+      await logOrderEvent(orderId, "cancelled", eventNote, now, session);
+      await notifyOrderCancelled(row.user_id, orderId, notificationBody, now, session);
+    });
+  } catch (error) {
+    if (error instanceof CancelRaceError) {
+      const db = await getDb();
+      const current = await db.collection<OrderDoc>("orders").findOne({ _id: orderId });
       if (current?.status === "cancelled") {
-        const cancelled = assembleOrder(orderId);
+        const cancelled = await assembleOrder(orderId);
         if (cancelled) return cancelled;
       }
       throw new ShopError(409, "Order can no longer be cancelled");
     }
-
-    const items = db
-      .prepare("SELECT product_id, variant_id, quantity FROM cart_items WHERE order_id = ?")
-      .all(orderId) as unknown as Array<{
-      product_id: number;
-      variant_id: number | null;
-      quantity: number;
-    }>;
-    const restockLegacy = db.prepare(
-      "UPDATE products SET stock = stock + ?, updated_at = ? WHERE id = ?",
-    );
-    const restockVariantRow = db.prepare(
-      "UPDATE product_variants SET stock = stock + ?, updated_at = ? WHERE id = ?",
-    );
-    for (const item of items) {
-      if (!Number.isInteger(item.quantity) || item.quantity <= 0) continue;
-      const variantId = item.variant_id ?? defaultVariant(item.product_id)?.id ?? null;
-      if (variantId === null) {
-        restockLegacy.run(item.quantity, now, item.product_id);
-        continue;
-      }
-      restockVariantRow.run(item.quantity, now, variantId);
-      recomputeProductStock(item.product_id);
-    }
-
-    const adminNote = expectedUserId === null ? (note ?? "").trim().slice(0, 500) : "";
-    const eventNote =
-      expectedUserId === null ? adminNote || "Cancelled by store" : "Cancelled by customer";
-    const notificationBody =
-      expectedUserId === null
-        ? adminNote || "Cancelled by the store."
-        : "You cancelled this order. Items are back in stock.";
-    logOrderEvent(orderId, "cancelled", eventNote, now);
-    notifyOrderCancelled(row.user_id, orderId, notificationBody, now);
-
-    db.exec("COMMIT;");
-    transactionOpen = false;
-    const result = assembleOrder(orderId);
-    if (!result) throw new ShopError(404, "Order not found");
-    return result;
-  } catch (error) {
-    rollback();
     throw error;
   }
+
+  const result = await assembleOrder(orderId);
+  if (!result) throw new ShopError(404, "Order not found");
+  return result;
 }
 
-export function cancelOrderForUser(orderId: number, userId: number, note?: string): OrderJson {
+export async function cancelOrderForUser(
+  orderId: number,
+  userId: number,
+  note?: string,
+): Promise<OrderJson> {
   return cancelOrderTransaction(orderId, userId, note);
 }
 
-export function cancelOrderAsAdmin(orderId: number, note?: string): OrderJson {
+export async function cancelOrderAsAdmin(orderId: number, note?: string): Promise<OrderJson> {
   return cancelOrderTransaction(orderId, null, note);
 }
 
-export function updateOrderStatus(orderId: number, status: string, note = ""): OrderJson | null {
-  const db = getDb();
-  const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId) as unknown as
-    OrderRow | undefined;
+export async function updateOrderStatus(
+  orderId: number,
+  status: string,
+  note = "",
+): Promise<OrderJson | null> {
+  const db = await getDb();
+  const row = await db.collection<OrderDoc>("orders").findOne({ _id: orderId });
   if (!row) return null;
   if (!ORDER_STATUSES.includes(status)) {
     throw new ShopError(400, `Unknown order status: ${status}`);
@@ -715,39 +821,49 @@ export function updateOrderStatus(orderId: number, status: string, note = ""): O
   if (!allowed.includes(status)) {
     throw new ShopError(409, `Cannot move order from ${row.status} to ${status}`);
   }
-  const now = new Date().toISOString();
-  let trackingRef = row.tracking_ref ?? "";
-  if (status === "shipped" && !trackingRef) {
-    trackingRef = `MG-${String(orderId).padStart(6, "0")}-TRK`;
-  }
-  db.prepare("UPDATE orders SET status = ?, tracking_ref = ?, updated_at = ? WHERE id = ?").run(
-    status,
-    trackingRef,
-    now,
-    orderId,
-  );
-  logOrderEvent(orderId, status, note, now);
-  const updated = assembleOrder(orderId);
-  if (updated && row.user_id !== null) {
-    if (status === "shipped") {
-      notify(
-        row.user_id,
-        "order_shipped",
-        `Order #${orderId} shipped`,
-        `Tracking ${trackingRef}.`,
-        "/orders",
-        now,
-      );
-    } else if (status === "delivered") {
-      notify(
-        row.user_id,
-        "order_delivered",
-        `Order #${orderId} delivered`,
-        "Enjoy your gear.",
-        "/orders",
-        now,
-      );
+
+  await withTransaction(async (session) => {
+    const fresh = await db.collection<OrderDoc>("orders").findOne({ _id: orderId }, { session });
+    if (!fresh) return;
+    if (fresh.status === status) return;
+    const freshAllowed = STATUS_TRANSITIONS[fresh.status] ?? [];
+    if (!freshAllowed.includes(status)) {
+      throw new ShopError(409, `Cannot move order from ${fresh.status} to ${status}`);
     }
-  }
-  return updated;
+    const now = new Date().toISOString();
+    let trackingRef = fresh.tracking_ref ?? "";
+    if (status === "shipped" && !trackingRef) {
+      trackingRef = `MG-${String(orderId).padStart(6, "0")}-TRK`;
+    }
+    await db.collection<OrderDoc>("orders").updateOne(
+      { _id: orderId },
+      { $set: { status, tracking_ref: trackingRef, updated_at: now } },
+      { session },
+    );
+    await logOrderEvent(orderId, status, note, now, session);
+    if (fresh.user_id !== null) {
+      if (status === "shipped") {
+        await notify(
+          fresh.user_id,
+          "order_shipped",
+          `Order #${orderId} shipped`,
+          `Tracking ${trackingRef}.`,
+          "/orders",
+          now,
+          session,
+        );
+      } else if (status === "delivered") {
+        await notify(
+          fresh.user_id,
+          "order_delivered",
+          `Order #${orderId} delivered`,
+          "Enjoy your gear.",
+          "/orders",
+          now,
+          session,
+        );
+      }
+    }
+  });
+  return assembleOrder(orderId);
 }

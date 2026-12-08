@@ -1,23 +1,33 @@
 # MobileGear
 
-E-commerce platform for mobile accessories - Next.js 16 + React 19, Redux Toolkit, SQLite, one container, no external services.
+E-commerce platform for mobile accessories - Next.js 16 + React 19, Redux Toolkit, MongoDB Atlas, deployable to Netlify.
 
 ## Stack
 
 - **Framework**: Next.js 16 (App Router) + React 19 + TypeScript
 - **State**: Redux Toolkit + axios services
 - **Styling**: Tailwind CSS 3, Syne / Figtree / Big Shoulders Display (vendored locally)
-- **Database**: SQLite file via `node:sqlite`, JWT cookie sessions
+- **Database**: MongoDB (driver `mongodb` 6, numeric ids, multi-document transactions), JWT cookie sessions
 - **Payments**: mock provider behind a single interface (`src/lib/payments.ts`)
-- **Tests**: Vitest + Testing Library, Cypress e2e
+- **Tests**: Vitest + Testing Library (in-memory MongoDB replica set), Cypress e2e
 
 ## Quickstart
 
+The app needs a MongoDB **replica set** (order, cancel and refund run in
+transactions; a standalone `mongod` is not enough).
+
 ```bash
 npm install
+cp .env.example .env    # then set MONGODB_URI (see below)
 npm run seed
 npm run dev
 ```
+
+`MONGODB_URI` points at Atlas (`mongodb+srv://…`) or a local single-node replica
+set (`mongodb://127.0.0.1:27017/mobilegear?replicaSet=rs0`, e.g. via
+`docker compose up mongo`). `MONGODB_DB` defaults to `mobilegear`. Unit tests
+start their own ephemeral replica set with `mongodb-memory-server`; they never
+touch Atlas or a local `mongod`.
 
 Open `http://localhost:3000`.
 
@@ -28,13 +38,17 @@ admin@test.com / admin123
 user@test.com / user123
 ```
 
-## Docker (offline runtime)
+## Docker (local demo)
 
 ```bash
 docker compose up --build
+docker compose run --rm web node scripts/seed.mjs
 ```
 
-Single service at `http://localhost:3000`. The container seeds `/app/data/mobilegear.db` on boot and persists it in the `mobilegear_data` volume. No network, no API keys at runtime (`PAYMENTS_PROVIDER` stays `mock`).
+Two services: `mongo` (single-node replica set `rs0`, initialised by its
+healthcheck) and `web` on `http://localhost:3000`. There is no database volume
+inside the web container: all data lives in MongoDB. The web image does not seed
+on boot; run the one-off command above once. `PAYMENTS_PROVIDER` stays `mock`.
 
 ## Scripts
 
@@ -42,13 +56,23 @@ Single service at `http://localhost:3000`. The container seeds `/app/data/mobile
 | --------------------------------- | --------------------------------------------------------- |
 | `npm run dev`                     | Dev server on :3000                                       |
 | `npm run build` / `npm run start` | Production build + serve                                  |
-| `npm run seed`                    | Deterministic reseed of `./data/mobilegear.db`            |
+| `npm run seed`                    | Deterministic destructive reseed of the MongoDB database  |
+| `npm run migrate:sqlite`          | One-off import from `data/mobilegear.db` (SQLite)         |
 | `npm run typecheck` | `tsc --noEmit` (app + tests) |
 | `npm run lint` | ESLint (flat config) |
 | `npm run format` / `format:check` | Prettier write / check |
-| `npm run test:unit` | Vitest unit suite (`cypress/unit`, 384 tests) |
+| `npm run test:unit` | Vitest unit suite (`cypress/unit`, 676+ tests) |
 | `npm run test:e2e:run` | Cypress e2e (26 specs, needs the app on :3000) |
 | `node scripts/fetch-images.cjs`   | One-off download of product images into `public/products` |
+
+`npm run seed` requires `MONGODB_URI`. To carry existing SQLite data over:
+
+```bash
+node scripts/migrate-sqlite-to-mongo.mjs [data/mobilegear.db] [--wipe]
+```
+
+Ids are preserved (`id` becomes the numeric `_id`), missing columns get their
+defaults, and re-running is idempotent (`--wipe` clears the target first).
 
 ## Tests
 
@@ -65,6 +89,25 @@ npm run test:e2e:run
 ```
 
 Note: `npm run start` does not work with `output: "standalone"` - serve the standalone bundle as above (the Dockerfile already copies `.next/static` the same way).
+
+## Deploy to Netlify + Atlas
+
+1. **Atlas**: create a free M0 cluster (a replica set, so transactions work).
+   Create a database user with `readWrite` on `mobilegear` only (no
+   `dbAdmin`/`clusterAdmin`), and allow Netlify's egress in Network Access.
+2. **Netlify**: base directory `apps/mobilegear`, build command `npm run build`
+   (the Next.js plugin handles the rest). Route handlers stay on the Node
+   runtime; there is no filesystem database.
+3. **Environment** (Functions scope, never `NEXT_PUBLIC_`):
+   - `MONGODB_URI` — Atlas SRV string, e.g.
+     `mongodb+srv://user:pass@cluster.mongodb.net/?retryWrites=true&w=majority`
+   - `MONGODB_DB` — `mobilegear`
+   - `JWT_SECRET` — the real variable `src/lib/session.ts` reads.
+4. **Seed once** from your machine against the Atlas URI:
+   `MONGODB_URI=… npm run seed`.
+5. `npm run build` succeeds without `MONGODB_URI`: the client is created lazily
+   on the first query, not at import or prerender. Cold starts pay one connect;
+   the pool is small (`maxPoolSize: 5`) to stay under M0's connection cap.
 
 ## Features
 

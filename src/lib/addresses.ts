@@ -1,5 +1,7 @@
 import { getDb } from "./db";
+import { nextId } from "./ids";
 import { ShopError } from "./orders";
+import { withTransaction } from "./tx";
 
 export interface AddressJson {
   id: number;
@@ -14,29 +16,30 @@ export interface AddressJson {
   updatedAt: string;
 }
 
-interface AddressRow {
-  id: number;
+export interface AddressDoc {
+  _id: number;
+  user_id: number;
   label: string;
   street: string;
   city: string;
   state: string;
   zip_code: string;
   country: string;
-  is_default: number;
+  is_default: boolean;
   created_at: string;
   updated_at: string;
 }
 
-function toJson(row: AddressRow): AddressJson {
+function toJson(row: AddressDoc): AddressJson {
   return {
-    id: row.id,
+    id: row._id,
     label: row.label,
     street: row.street,
     city: row.city,
     state: row.state,
     zipCode: row.zip_code,
     country: row.country,
-    isDefault: row.is_default === 1,
+    isDefault: row.is_default === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -63,70 +66,61 @@ function validateInput(input: AddressInput): void {
     throw new ShopError(400, "Country is required");
 }
 
-export function listAddresses(userId: number): AddressJson[] {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id ASC")
-    .all(userId) as unknown as AddressRow[];
+export async function listAddresses(userId: number): Promise<AddressJson[]> {
+  const db = await getDb();
+  const rows = await db
+    .collection<AddressDoc>("addresses")
+    .find({ user_id: userId })
+    .sort({ is_default: -1, _id: 1 })
+    .toArray();
   return rows.map(toJson);
 }
 
-export function createAddress(userId: number, input: AddressInput): AddressJson {
+export async function createAddress(userId: number, input: AddressInput): Promise<AddressJson> {
   validateInput(input);
-  const db = getDb();
-  const now = new Date().toISOString();
-  db.exec("BEGIN;");
-  try {
+  return withTransaction(async (session) => {
+    const db = await getDb();
+    const now = new Date().toISOString();
     if (input.isDefault) {
-      db.prepare("UPDATE addresses SET is_default = 0 WHERE user_id = ?").run(userId);
+      await db
+        .collection<AddressDoc>("addresses")
+        .updateMany({ user_id: userId }, { $set: { is_default: false } }, { session });
     }
-    const count = (
-      db
-        .prepare("SELECT COUNT(*) AS count FROM addresses WHERE user_id = ?")
-        .get(userId) as unknown as {
-        count: number;
-      }
-    ).count;
-    const isDefault = input.isDefault || count === 0 ? 1 : 0;
-    const id = Number(
-      db
-        .prepare(
-          "INSERT INTO addresses (user_id, label, street, city, state, zip_code, country, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .run(
-          userId,
-          input.label.trim(),
-          input.street.trim(),
-          input.city.trim(),
-          input.state.trim(),
-          input.zipCode.trim(),
-          input.country.trim(),
-          isDefault,
-          now,
-          now,
-        ).lastInsertRowid,
-    );
-    db.exec("COMMIT;");
-    const created = db
-      .prepare("SELECT * FROM addresses WHERE id = ?")
-      .get(id) as unknown as AddressRow;
-    return toJson(created);
-  } catch (error) {
-    db.exec("ROLLBACK;");
-    throw error;
-  }
+    const count = await db
+      .collection<AddressDoc>("addresses")
+      .countDocuments({ user_id: userId }, { session });
+    const isDefault = input.isDefault || count === 0;
+    const _id = await nextId("addresses", session);
+    const doc: AddressDoc = {
+      _id,
+      user_id: userId,
+      label: input.label.trim(),
+      street: input.street.trim(),
+      city: input.city.trim(),
+      state: input.state.trim(),
+      zip_code: input.zipCode.trim(),
+      country: input.country.trim(),
+      is_default: isDefault,
+      created_at: now,
+      updated_at: now,
+    };
+    await db.collection<AddressDoc>("addresses").insertOne(doc, { session });
+    return toJson(doc);
+  });
 }
 
-export function deleteAddress(userId: number, id: number): boolean {
-  const result = getDb()
-    .prepare("DELETE FROM addresses WHERE id = ? AND user_id = ?")
-    .run(id, userId);
-  return Number(result.changes) > 0;
+export async function deleteAddress(userId: number, id: number): Promise<boolean> {
+  const db = await getDb();
+  const result = await db
+    .collection<AddressDoc>("addresses")
+    .deleteOne({ _id: id, user_id: userId });
+  return result.deletedCount > 0;
 }
 
-export function defaultAddress(userId: number): AddressJson | null {
-  const row = getDb()
-    .prepare("SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id ASC LIMIT 1")
-    .get(userId) as unknown as AddressRow | undefined;
+export async function defaultAddress(userId: number): Promise<AddressJson | null> {
+  const db = await getDb();
+  const row = await db
+    .collection<AddressDoc>("addresses")
+    .findOne({ user_id: userId }, { sort: { is_default: -1, _id: 1 } });
   return row ? toJson(row) : null;
 }

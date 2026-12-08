@@ -5,6 +5,6 @@ import { selectPublicCoupons } from "@/lib/deals";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const coupons = selectPublicCoupons(listCoupons(), new Date());
+  const coupons = selectPublicCoupons(await listCoupons(), new Date());
   return NextResponse.json({ coupons }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -9,5 +9,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ message: "Access denied. Admin rights required." }, { status: 403 });
   }
   const status = request.nextUrl.searchParams.get("status") ?? undefined;
-  return NextResponse.json({ returns: listReturns(undefined, status || undefined) });
+  return NextResponse.json({ returns: await listReturns(undefined, status || undefined) });
 }

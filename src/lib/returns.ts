@@ -1,9 +1,11 @@
 export { RETURN_WINDOW_DAYS } from "./site";
 
 import { getDb } from "./db";
+import { nextId } from "./ids";
 import { ShopError, assembleOrder } from "./orders";
 import { notify } from "./notifications";
-import { defaultVariant, restockVariant } from "./variants";
+import { defaultVariant, recomputeProductStock } from "./variants";
+import { withTransaction } from "./tx";
 
 export type ReturnStatus = "requested" | "approved" | "rejected" | "refunded";
 
@@ -29,30 +31,25 @@ export interface ReturnJson {
   updatedAt: string;
 }
 
-interface ReturnRow {
-  id: number;
+export interface ReturnDoc {
+  _id: number;
   order_id: number;
   user_id: number;
   status: ReturnStatus;
   reason: string;
-  items: string;
+  items: ReturnItem[];
   total_refund: number;
   created_at: string;
   updated_at: string;
 }
 
-function parseItems(raw: string): ReturnItem[] {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ReturnItem[]) : [];
-  } catch {
-    return [];
-  }
+function parseItems(raw: unknown): ReturnItem[] {
+  return Array.isArray(raw) ? (raw as ReturnItem[]) : [];
 }
 
-function toJson(row: ReturnRow, userEmail: string): ReturnJson {
+function toJson(row: ReturnDoc, userEmail: string): ReturnJson {
   return {
-    id: row.id,
+    id: row._id,
     orderId: row.order_id,
     userId: row.user_id,
     userEmail,
@@ -65,30 +62,34 @@ function toJson(row: ReturnRow, userEmail: string): ReturnJson {
   };
 }
 
-function emailFor(userId: number): string {
-  const db = getDb();
-  const row = db.prepare("SELECT email FROM users WHERE id = ?").get(userId) as unknown as
-    { email: string } | undefined;
+async function emailFor(userId: number): Promise<string> {
+  const db = await getDb();
+  const row = await db
+    .collection<{ _id: number; email: string }>("users")
+    .findOne({ _id: userId }, { projection: { email: 1 } });
   return row?.email ?? "";
 }
 
-export function listReturns(userId?: number, status?: string): ReturnJson[] {
-  const db = getDb();
-  const conditions: string[] = [];
-  const args: Array<string | number> = [];
-  if (userId !== undefined) {
-    conditions.push("user_id = ?");
-    args.push(userId);
-  }
-  if (status) {
-    conditions.push("status = ?");
-    args.push(status);
-  }
-  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const rows = db
-    .prepare(`SELECT * FROM returns ${where} ORDER BY id DESC`)
-    .all(...args) as unknown as ReturnRow[];
-  return rows.map((row) => toJson(row, emailFor(row.user_id)));
+export async function listReturns(userId?: number, status?: string): Promise<ReturnJson[]> {
+  const db = await getDb();
+  const filter: Record<string, unknown> = {};
+  if (userId !== undefined) filter.user_id = userId;
+  if (status) filter.status = status;
+  const rows = await db
+    .collection<ReturnDoc>("returns")
+    .find(filter)
+    .sort({ _id: -1 })
+    .toArray();
+
+  const userIds = [...new Set(rows.map((row) => row.user_id))];
+  const users = userIds.length
+    ? await db
+        .collection<{ _id: number; email: string }>("users")
+        .find({ _id: { $in: userIds } }, { projection: { email: 1 } })
+        .toArray()
+    : [];
+  const emails = new Map(users.map((user) => [user._id, user.email]));
+  return rows.map((row) => toJson(row, emails.get(row.user_id) ?? ""));
 }
 
 export interface ReturnRequestInput {
@@ -102,13 +103,13 @@ function lineKey(productId: number, variantId?: number | null): string {
 
 const RETURNABLE = ["completed", "delivered"];
 
-export function requestReturn(
+export async function requestReturn(
   orderId: number,
   userId: number,
   input: ReturnRequestInput,
-): ReturnJson {
-  const db = getDb();
-  const order = assembleOrder(orderId);
+): Promise<ReturnJson> {
+  const db = await getDb();
+  const order = await assembleOrder(orderId);
   if (!order || order.userId !== userId) throw new ShopError(404, "Order not found");
   if (!RETURNABLE.includes(order.status)) {
     throw new ShopError(400, "Only completed or delivered orders can be returned");
@@ -119,11 +120,10 @@ export function requestReturn(
     throw new ShopError(400, "Tell us why (at least 10 characters)");
   }
 
-  const existing = db
-    .prepare("SELECT items FROM returns WHERE order_id = ? AND status != 'rejected'")
-    .all(orderId) as unknown as Array<{
-    items: string;
-  }>;
+  const existing = await db
+    .collection<ReturnDoc>("returns")
+    .find({ order_id: orderId, status: { $ne: "rejected" } }, { projection: { items: 1 } })
+    .toArray();
   const returnedQty: Record<string, number> = {};
   for (const row of existing) {
     for (const item of parseItems(row.items)) {
@@ -139,9 +139,9 @@ export function requestReturn(
       throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
     }
     const key = lineKey(item.productId, item.variantId);
-    const existing = requested.get(key);
-    if (existing) {
-      existing.quantity += item.quantity;
+    const existingLine = requested.get(key);
+    if (existingLine) {
+      existingLine.quantity += item.quantity;
     } else {
       requested.set(key, {
         productId: item.productId,
@@ -180,24 +180,28 @@ export function requestReturn(
   const totalRefund =
     Math.round(lines.reduce((sum, line) => sum + line.price * line.quantity, 0) * 100) / 100;
   const now = new Date().toISOString();
-  const id = Number(
-    db
-      .prepare(
-        "INSERT INTO returns (order_id, user_id, status, reason, items, total_refund, created_at, updated_at) VALUES (?, ?, 'requested', ?, ?, ?, ?, ?)",
-      )
-      .run(orderId, userId, input.reason.trim(), JSON.stringify(lines), totalRefund, now, now)
-      .lastInsertRowid,
-  );
-  notify(
+  const _id = await nextId("returns");
+  const doc: ReturnDoc = {
+    _id,
+    order_id: orderId,
+    user_id: userId,
+    status: "requested",
+    reason: input.reason.trim(),
+    items: lines,
+    total_refund: totalRefund,
+    created_at: now,
+    updated_at: now,
+  };
+  await db.collection<ReturnDoc>("returns").insertOne(doc);
+  await notify(
     userId,
     "order_placed",
-    `Return #${id} requested`,
+    `Return #${_id} requested`,
     `Order #${orderId} · refund $${totalRefund.toFixed(2)}.`,
     "/returns",
     now,
   );
-  const row = db.prepare("SELECT * FROM returns WHERE id = ?").get(id) as unknown as ReturnRow;
-  return toJson(row, emailFor(userId));
+  return toJson(doc, await emailFor(userId));
 }
 
 const TRANSITIONS: Record<ReturnStatus, ReturnStatus[]> = {
@@ -207,58 +211,93 @@ const TRANSITIONS: Record<ReturnStatus, ReturnStatus[]> = {
   refunded: [],
 };
 
-export function decideReturn(id: number, status: ReturnStatus): ReturnJson | null {
-  const db = getDb();
-  const row = db.prepare("SELECT * FROM returns WHERE id = ?").get(id) as unknown as
-    ReturnRow | undefined;
+class ReturnRaceError extends Error {}
+
+export async function decideReturn(id: number, status: ReturnStatus): Promise<ReturnJson | null> {
+  const db = await getDb();
+  const row = await db.collection<ReturnDoc>("returns").findOne({ _id: id });
   if (!row) return null;
-  if (!TRANSITIONS[row.status].includes(status)) {
+  if (!TRANSITIONS[row.status]?.includes(status)) {
+    // A duplicate refund/approve is idempotent: return the existing document.
+    if (row.status === status) return toJson(row, await emailFor(row.user_id));
     throw new ShopError(400, `Cannot move return from ${row.status} to ${status}`);
   }
-  const now = new Date().toISOString();
-  db.exec("BEGIN;");
+
   try {
-    db.prepare("UPDATE returns SET status = ?, updated_at = ? WHERE id = ?").run(status, now, id);
-    if (status === "refunded") {
-      for (const item of parseItems(row.items)) {
-        const variant =
-          item.variantId !== undefined && item.variantId !== null
-            ? item.variantId
-            : defaultVariant(item.productId)?.id;
-        if (variant !== undefined) restockVariant(variant, item.quantity, { transaction: false });
+    await withTransaction(async (session) => {
+      const now = new Date().toISOString();
+      const updated = await db
+        .collection<ReturnDoc>("returns")
+        .findOneAndUpdate(
+          { _id: id, status: row.status },
+          { $set: { status, updated_at: now } },
+          { session, returnDocument: "after" },
+        );
+      if (!updated) throw new ReturnRaceError("return-race");
+
+      if (status === "refunded") {
+        const touchedProducts = new Set<number>();
+        for (const item of parseItems(row.items)) {
+          if (!Number.isInteger(item.quantity) || item.quantity <= 0) continue;
+          const variantId =
+            item.variantId !== undefined && item.variantId !== null
+              ? item.variantId
+              : (await defaultVariant(item.productId, session))?.id;
+          if (variantId === undefined || variantId === null) continue;
+          await db
+            .collection<{ _id: number; stock: number; updated_at: string }>("product_variants")
+            .updateOne(
+              { _id: variantId },
+              { $inc: { stock: item.quantity }, $set: { updated_at: now } },
+              { session },
+            );
+          touchedProducts.add(item.productId);
+        }
+        for (const productId of touchedProducts) {
+          await recomputeProductStock(productId, session);
+        }
+        await notify(
+          row.user_id,
+          "order_delivered",
+          `Return #${id} refunded`,
+          `$${row.total_refund.toFixed(2)} back on your card.`,
+          "/returns",
+          now,
+          session,
+        );
+      } else if (status === "approved") {
+        await notify(
+          row.user_id,
+          "order_shipped",
+          `Return #${id} approved`,
+          "Ship the items back with the label.",
+          "/returns",
+          now,
+          session,
+        );
+      } else {
+        await notify(
+          row.user_id,
+          "order_cancelled",
+          `Return #${id} rejected`,
+          "Contact support for help.",
+          "/returns",
+          now,
+          session,
+        );
       }
-      notify(
-        row.user_id,
-        "order_delivered",
-        `Return #${id} refunded`,
-        `$${row.total_refund.toFixed(2)} back on your card.`,
-        "/returns",
-        now,
-      );
-    } else if (status === "approved") {
-      notify(
-        row.user_id,
-        "order_shipped",
-        `Return #${id} approved`,
-        "Ship the items back with the label.",
-        "/returns",
-        now,
-      );
-    } else {
-      notify(
-        row.user_id,
-        "order_cancelled",
-        `Return #${id} rejected`,
-        "Contact support for help.",
-        "/returns",
-        now,
-      );
-    }
-    db.exec("COMMIT;");
+    });
   } catch (error) {
-    db.exec("ROLLBACK;");
+    if (error instanceof ReturnRaceError) {
+      const fresh = await db.collection<ReturnDoc>("returns").findOne({ _id: id });
+      if (fresh && fresh.status === status) {
+        return toJson(fresh, await emailFor(fresh.user_id));
+      }
+      throw new ShopError(400, `Cannot move return from ${row.status} to ${status}`);
+    }
     throw error;
   }
-  const updated = db.prepare("SELECT * FROM returns WHERE id = ?").get(id) as unknown as ReturnRow;
-  return toJson(updated, emailFor(row.user_id));
+
+  const updated = await db.collection<ReturnDoc>("returns").findOne({ _id: id });
+  return updated ? toJson(updated, await emailFor(updated.user_id)) : null;
 }

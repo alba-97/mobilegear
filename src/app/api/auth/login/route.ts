@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
     email?: string;
     password?: string;
   } | null;
-  const user = body?.email ? findUserByEmail(body.email) : null;
+  const user = body?.email ? await findUserByEmail(body.email) : null;
   if (!user || !body?.password) {
     return NextResponse.json({ message: "Invalid credentials" }, { status: 401 });
   }
@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
   if (!match) {
     return NextResponse.json({ message: "Invalid credentials" }, { status: 401 });
   }
-  const token = await signSession({ id: user.id, email: user.email, role: user.role });
+  const token = await signSession({ id: user._id, email: user.email, role: user.role });
   const response = NextResponse.json({ user: toUserJson(user) });
   response.cookies.set(sessionCookieName, token, {
     httpOnly: true,

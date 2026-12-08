@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
   if (!body?.email || !body?.password || !body?.firstName || !body?.lastName) {
     return NextResponse.json({ message: "Missing required fields" }, { status: 400 });
   }
-  const existing = findUserByEmail(body.email);
+  const existing = await findUserByEmail(body.email);
   if (existing) {
     return NextResponse.json(
       { message: "An account with this email already exists." },
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
     );
   }
   const hashed = await bcrypt.hash(body.password, 10);
-  const created = createUser({
+  const created = await createUser({
     email: body.email,
     password: hashed,
     firstName: body.firstName,

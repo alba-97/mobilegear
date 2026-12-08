@@ -15,5 +15,5 @@ export async function currentSession(): Promise<{
 export async function currentUser(): Promise<UserJson | null> {
   const session = await currentSession();
   if (!session) return null;
-  return findUserById(session.id);
+  return await findUserById(session.id);
 }

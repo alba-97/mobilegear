@@ -41,7 +41,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
   }
   const body = (await request.json().catch(() => null)) as VariantUpdateInput | null;
   try {
-    const updated = updateVariant(productId, variantId, body ?? {});
+    const updated = await updateVariant(productId, variantId, body ?? {});
     return NextResponse.json(updated);
   } catch (error) {
     if (error instanceof VariantError) {
@@ -64,7 +64,7 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
     return NextResponse.json({ message: "Invalid variant ID" }, { status: 400 });
   }
   try {
-    const updated = deactivateVariant(productId, variantId);
+    const updated = await deactivateVariant(productId, variantId);
     return NextResponse.json(updated);
   } catch (error) {
     if (error instanceof VariantError) {

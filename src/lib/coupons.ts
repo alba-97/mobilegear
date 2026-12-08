@@ -1,6 +1,8 @@
-import { getDb } from "./db";
+import type { ClientSession } from "mongodb";
+import { getDb, isDuplicateKey } from "./db";
+import { nextId, nextIdBlock } from "./ids";
 import { ShopError } from "./orders";
-import { notify } from "./notifications";
+import type { NotificationDoc } from "./notifications";
 
 export type CouponKind = "percent" | "fixed" | "freeship";
 
@@ -19,8 +21,8 @@ export interface CouponJson {
   updatedAt: string;
 }
 
-interface CouponRow {
-  id: number;
+export interface CouponDoc {
+  _id: number;
   code: string;
   kind: CouponKind;
   value: number;
@@ -29,14 +31,14 @@ interface CouponRow {
   ends_at: string;
   max_uses: number;
   uses: number;
-  active: number;
+  active: boolean;
   created_at: string;
   updated_at: string;
 }
 
-function toJson(row: CouponRow): CouponJson {
+function toJson(row: CouponDoc): CouponJson {
   return {
-    id: row.id,
+    id: row._id,
     code: row.code,
     kind: row.kind,
     value: row.value,
@@ -45,7 +47,7 @@ function toJson(row: CouponRow): CouponJson {
     endsAt: row.ends_at,
     maxUses: row.max_uses,
     uses: row.uses,
-    active: row.active === 1,
+    active: row.active === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -79,51 +81,72 @@ function validateInput(input: CouponInput): void {
   }
 }
 
-export function listCoupons(): CouponJson[] {
-  const db = getDb();
-  const rows = db.prepare("SELECT * FROM coupons ORDER BY id DESC").all() as unknown as CouponRow[];
+export async function listCoupons(): Promise<CouponJson[]> {
+  const db = await getDb();
+  const rows = await db.collection<CouponDoc>("coupons").find().sort({ _id: -1 }).toArray();
   return rows.map(toJson);
 }
 
-export function createCoupon(input: CouponInput): CouponJson {
+export async function createCoupon(input: CouponInput): Promise<CouponJson> {
   validateInput(input);
-  const db = getDb();
+  const db = await getDb();
   const code = input.code.trim().toUpperCase();
-  const existing = db.prepare("SELECT id FROM coupons WHERE code = ?").get(code);
+  const existing = await db.collection<CouponDoc>("coupons").findOne({ code });
   if (existing) throw new ShopError(409, "Coupon code already exists");
   const now = new Date().toISOString();
-  const id = Number(
-    db
-      .prepare(
-        "INSERT INTO coupons (code, kind, value, min_total, starts_at, ends_at, max_uses, uses, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
-      )
-      .run(
-        code,
-        input.kind,
-        input.value,
-        input.minTotal || 0,
-        input.startsAt,
-        input.endsAt,
-        input.maxUses || 0,
-        input.active ? 1 : 0,
-        now,
-        now,
-      ).lastInsertRowid,
-  );
-  const created = db.prepare("SELECT * FROM coupons WHERE id = ?").get(id) as unknown as CouponRow;
-  const coupon = toJson(created);
-  const users = db.prepare("SELECT id FROM users").all() as unknown as Array<{ id: number }>;
-  for (const user of users) {
-    notify(
-      user.id,
-      "coupon_new",
-      `New coupon: ${coupon.code}`,
-      describeCoupon(coupon),
-      "/products",
-      now,
-    );
+  const _id = await nextId("coupons");
+  const doc: CouponDoc = {
+    _id,
+    code,
+    kind: input.kind,
+    value: input.value,
+    min_total: input.minTotal || 0,
+    starts_at: input.startsAt,
+    ends_at: input.endsAt,
+    max_uses: input.maxUses || 0,
+    uses: 0,
+    active: input.active === true,
+    created_at: now,
+    updated_at: now,
+  };
+  try {
+    await db.collection<CouponDoc>("coupons").insertOne(doc);
+  } catch (error) {
+    if (isDuplicateKey(error)) throw new ShopError(409, "Coupon code already exists");
+    throw error;
   }
+  const coupon = toJson(doc);
+  await broadcastCoupon(db, coupon, now);
   return coupon;
+}
+
+async function broadcastCoupon(
+  db: Awaited<ReturnType<typeof getDb>>,
+  coupon: CouponJson,
+  now: string,
+): Promise<void> {
+  const users = await db
+    .collection<{ _id: number }>("users")
+    .find({}, { projection: { _id: 1 } })
+    .toArray();
+  if (users.length === 0) return;
+  const first = await nextIdBlock("notifications", users.length);
+  const body = describeCoupon(coupon);
+  const docs: NotificationDoc[] = users.map((user, index) => ({
+    _id: first + index,
+    user_id: user._id,
+    kind: "coupon_new",
+    title: `New coupon: ${coupon.code}`,
+    body,
+    link: "/products",
+    read_at: null,
+    created_at: now,
+  }));
+  for (let index = 0; index < docs.length; index += 500) {
+    await db
+      .collection<NotificationDoc>("notifications")
+      .insertMany(docs.slice(index, index + 500));
+  }
 }
 
 export function describeCoupon(coupon: CouponJson): string {
@@ -134,10 +157,12 @@ export function describeCoupon(coupon: CouponJson): string {
   return "Free shipping on your order.";
 }
 
-export function updateCoupon(id: number, input: Partial<CouponInput>): CouponJson | null {
-  const db = getDb();
-  const row = db.prepare("SELECT * FROM coupons WHERE id = ?").get(id) as unknown as
-    CouponRow | undefined;
+export async function updateCoupon(
+  id: number,
+  input: Partial<CouponInput>,
+): Promise<CouponJson | null> {
+  const db = await getDb();
+  const row = await db.collection<CouponDoc>("coupons").findOne({ _id: id });
   if (!row) return null;
   const next: CouponInput = {
     code: input.code ?? row.code,
@@ -147,33 +172,43 @@ export function updateCoupon(id: number, input: Partial<CouponInput>): CouponJso
     startsAt: input.startsAt ?? row.starts_at,
     endsAt: input.endsAt ?? row.ends_at,
     maxUses: input.maxUses ?? row.max_uses,
-    active: input.active ?? row.active === 1,
+    active: input.active ?? row.active === true,
   };
   validateInput(next);
   const code = next.code.trim().toUpperCase();
-  const clash = db.prepare("SELECT id FROM coupons WHERE code = ? AND id != ?").get(code, id);
+  const clash = await db
+    .collection<CouponDoc>("coupons")
+    .findOne({ code, _id: { $ne: id } });
   if (clash) throw new ShopError(409, "Coupon code already exists");
-  db.prepare(
-    "UPDATE coupons SET code = ?, kind = ?, value = ?, min_total = ?, starts_at = ?, ends_at = ?, max_uses = ?, active = ?, updated_at = ? WHERE id = ?",
-  ).run(
-    code,
-    next.kind,
-    next.value,
-    next.minTotal,
-    next.startsAt,
-    next.endsAt,
-    next.maxUses,
-    next.active ? 1 : 0,
-    new Date().toISOString(),
-    id,
-  );
-  const updated = db.prepare("SELECT * FROM coupons WHERE id = ?").get(id) as unknown as CouponRow;
-  return toJson(updated);
+  try {
+    await db.collection<CouponDoc>("coupons").updateOne(
+      { _id: id },
+      {
+        $set: {
+          code,
+          kind: next.kind,
+          value: next.value,
+          min_total: next.minTotal,
+          starts_at: next.startsAt,
+          ends_at: next.endsAt,
+          max_uses: next.maxUses,
+          active: next.active,
+          updated_at: new Date().toISOString(),
+        },
+      },
+    );
+  } catch (error) {
+    if (isDuplicateKey(error)) throw new ShopError(409, "Coupon code already exists");
+    throw error;
+  }
+  const updated = await db.collection<CouponDoc>("coupons").findOne({ _id: id });
+  return updated ? toJson(updated) : null;
 }
 
-export function deleteCoupon(id: number): boolean {
-  const result = getDb().prepare("DELETE FROM coupons WHERE id = ?").run(id);
-  return Number(result.changes) > 0;
+export async function deleteCoupon(id: number): Promise<boolean> {
+  const db = await getDb();
+  const result = await db.collection<CouponDoc>("coupons").deleteOne({ _id: id });
+  return result.deletedCount > 0;
 }
 
 export interface DiscountQuote {
@@ -182,12 +217,16 @@ export interface DiscountQuote {
   discount: number;
 }
 
-export function quoteDiscount(code: string, subtotal: number, now = new Date()): DiscountQuote {
-  const db = getDb();
-  const row = db
-    .prepare("SELECT * FROM coupons WHERE code = ?")
-    .get(code.trim().toUpperCase()) as unknown as CouponRow | undefined;
-  if (!row || row.active !== 1) throw new ShopError(400, "Invalid coupon code");
+export async function quoteDiscount(
+  code: string,
+  subtotal: number,
+  now = new Date(),
+): Promise<DiscountQuote> {
+  const db = await getDb();
+  const row = await db
+    .collection<CouponDoc>("coupons")
+    .findOne({ code: code.trim().toUpperCase() });
+  if (!row || row.active !== true) throw new ShopError(400, "Invalid coupon code");
   if (new Date(row.starts_at) > now) throw new ShopError(400, "Coupon is not active yet");
   if (new Date(row.ends_at) < now) throw new ShopError(400, "Coupon has expired");
   if (row.max_uses > 0 && row.uses >= row.max_uses)
@@ -201,8 +240,9 @@ export function quoteDiscount(code: string, subtotal: number, now = new Date()):
   return { code: row.code, kind: row.kind, discount };
 }
 
-export function consumeCoupon(code: string): void {
-  getDb()
-    .prepare("UPDATE coupons SET uses = uses + 1 WHERE code = ?")
-    .run(code.trim().toUpperCase());
+export async function consumeCoupon(code: string, session?: ClientSession): Promise<void> {
+  const db = await getDb();
+  await db
+    .collection<CouponDoc>("coupons")
+    .updateOne({ code: code.trim().toUpperCase() }, { $inc: { uses: 1 } }, { session });
 }

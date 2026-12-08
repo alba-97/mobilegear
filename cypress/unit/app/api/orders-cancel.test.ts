@@ -59,7 +59,7 @@ describe("PATCH /api/orders/[id]/cancel", () => {
   });
 
   it("cancels for the session owner and returns the order", async () => {
-    mockedCancel.mockReturnValue(cancelledOrder);
+    mockedCancel.mockResolvedValue(cancelledOrder);
 
     const response = await PATCH(request(), params("5"));
 
@@ -69,9 +69,7 @@ describe("PATCH /api/orders/[id]/cancel", () => {
   });
 
   it("maps ShopError 404 to the same not-found body", async () => {
-    mockedCancel.mockImplementation(() => {
-      throw new ShopError(404, "Order not found");
-    });
+    mockedCancel.mockRejectedValue(new ShopError(404, "Order not found"));
 
     const response = await PATCH(request(), params("5"));
 
@@ -80,9 +78,7 @@ describe("PATCH /api/orders/[id]/cancel", () => {
   });
 
   it("maps ShopError 409 to the rejection reason", async () => {
-    mockedCancel.mockImplementation(() => {
-      throw new ShopError(409, "Order can no longer be cancelled");
-    });
+    mockedCancel.mockRejectedValue(new ShopError(409, "Order can no longer be cancelled"));
 
     const response = await PATCH(request(), params("5"));
 
@@ -123,7 +119,7 @@ describe("PATCH /api/orders/[id]/cancel", () => {
   });
 
   it("accepts a same-origin Origin header", async () => {
-    mockedCancel.mockReturnValue(cancelledOrder);
+    mockedCancel.mockResolvedValue(cancelledOrder);
 
     const response = await PATCH(
       request("http://localhost/api/orders/5/cancel", { headers: { origin: "http://localhost" } }),
@@ -135,7 +131,7 @@ describe("PATCH /api/orders/[id]/cancel", () => {
   });
 
   it("ignores client-supplied price, quantity and status", async () => {
-    mockedCancel.mockReturnValue(cancelledOrder);
+    mockedCancel.mockResolvedValue(cancelledOrder);
 
     const response = await PATCH(
       request("http://localhost/api/orders/5/cancel", {

@@ -7,7 +7,7 @@ export async function POST(request: NextRequest) {
     items?: CheckoutItemInput[];
   } | null;
   try {
-    const validated = resolveCheckoutItems(body?.items ?? []);
+    const validated = await resolveCheckoutItems(body?.items ?? []);
     const total = Math.round(validated.reduce((sum, item) => sum + item.subtotal, 0) * 100) / 100;
     const provider = paymentProvider();
     const intent = await provider.createIntent(total, {

@@ -25,13 +25,13 @@ export async function GET(_request: NextRequest, { params }: Params) {
   if (productId === null) {
     return NextResponse.json({ message: "Invalid product ID" }, { status: 400 });
   }
-  if (!getProduct(productId)) {
+  if (!(await getProduct(productId))) {
     return NextResponse.json(
       { message: `Product with id ${productId} not found` },
       { status: 404 },
     );
   }
-  return NextResponse.json({ variants: listVariants(productId) });
+  return NextResponse.json({ variants: await listVariants(productId) });
 }
 
 export async function POST(request: NextRequest, { params }: Params) {
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest, { params }: Params) {
   const body = (await request.json().catch(() => null)) as VariantInput | null;
   if (!body) return NextResponse.json({ message: "Invalid body" }, { status: 400 });
   try {
-    const created = createVariant(productId, {
+    const created = await createVariant(productId, {
       name: body.name,
       sku: body.sku,
       price: body.price,
