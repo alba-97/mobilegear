@@ -14,9 +14,15 @@ interface Suggestion {
   img: string;
 }
 
-const SearchBox: React.FC<{ className?: string; inputTestId?: string }> = ({
+const SearchBox: React.FC<{
+  className?: string;
+  inputTestId?: string;
+  /** Called after a submit navigates away (lets the mobile panel close). */
+  onNavigate?: () => void;
+}> = ({
   className = "relative hidden md:block w-64",
   inputTestId = "navbar-search",
+  onNavigate,
 }) => {
   const router = useRouter();
   const [term, setTerm] = useState("");
@@ -66,6 +72,7 @@ const SearchBox: React.FC<{ className?: string; inputTestId?: string }> = ({
     setOpen(false);
     setSuggestions([]);
     router.push(`/products?searchTerm=${encodeURIComponent(trimmed)}&page=1`);
+    onNavigate?.();
   };
 
   const showDropdown =

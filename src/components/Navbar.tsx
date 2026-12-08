@@ -14,7 +14,7 @@ import SearchBox from "./SearchBox";
 import NotificationBell from "./NotificationBell";
 
 const mobileLinkClass =
-  "flex min-h-11 items-center rounded-lg px-3 font-body text-sm font-medium text-[#9B9BAD] hover:bg-[#1E1E2C] hover:text-[#F0EEFF] transition-colors";
+  "flex min-h-11 items-center rounded-lg px-3 font-body text-sm font-medium text-[#9B9BAD] hover:bg-[#1E1E2C] hover:text-[#F0EEFF] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4500]";
 
 const Navbar = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -143,46 +143,50 @@ const Navbar = () => {
             href="/cart"
             data-test="cart-link"
             aria-label={cartLabel}
-            className="relative -m-2 p-2 text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
+            className="inline-flex h-11 w-11 items-center justify-center text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
           >
-            <BsCart3 className="text-xl" aria-hidden="true" focusable="false" />
-            <AnimatePresence>
-              {items.length > 0 && (
-                <motion.span
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  exit={{ scale: 0 }}
-                  data-test="cart-badge"
-                  aria-hidden="true"
-                  className="absolute -top-2 -right-2 bg-[#C2410C] text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold font-body"
-                >
-                  {items.length}
-                </motion.span>
-              )}
-            </AnimatePresence>
+            <span className="relative">
+              <BsCart3 className="text-xl" aria-hidden="true" focusable="false" />
+              <AnimatePresence>
+                {items.length > 0 && (
+                  <motion.span
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0 }}
+                    data-test="cart-badge"
+                    aria-hidden="true"
+                    className="absolute -top-2 -right-2 bg-[#C2410C] text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold font-body"
+                  >
+                    {items.length}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
           </Link>
 
           <Link
             href="/wishlist"
             data-test="wishlist-link"
             aria-label={wishlistLabel}
-            className="relative -m-2 p-2 text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
+            className="inline-flex h-11 w-11 items-center justify-center text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
           >
-            <BsHeart className="text-xl" aria-hidden="true" focusable="false" />
-            <AnimatePresence>
-              {wishlistCount > 0 && (
-                <motion.span
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  exit={{ scale: 0 }}
-                  data-test="wishlist-badge"
-                  aria-hidden="true"
-                  className="absolute -top-2 -right-2 bg-[#C2410C] text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold font-body"
-                >
-                  {wishlistIds.length}
-                </motion.span>
-              )}
-            </AnimatePresence>
+            <span className="relative">
+              <BsHeart className="text-xl" aria-hidden="true" focusable="false" />
+              <AnimatePresence>
+                {wishlistCount > 0 && (
+                  <motion.span
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0 }}
+                    data-test="wishlist-badge"
+                    aria-hidden="true"
+                    className="absolute -top-2 -right-2 bg-[#C2410C] text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold font-body"
+                  >
+                    {wishlistIds.length}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
           </Link>
 
           {mounted && (
@@ -308,7 +312,11 @@ const Navbar = () => {
       >
         {isMenuOpen && (
           <div className="container mx-auto px-6 py-4">
-            <SearchBox className="relative block w-full" inputTestId="mobile-navbar-search" />
+            <SearchBox
+              className="relative block w-full"
+              inputTestId="mobile-navbar-search"
+              onNavigate={closeMenu}
+            />
             <nav aria-label="Mobile" className="mt-3 flex flex-col gap-1">
               <Link
                 href="/products"

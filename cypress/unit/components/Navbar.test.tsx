@@ -61,6 +61,9 @@ describe("Navbar", () => {
   beforeEach(() => {
     mockNavigate.mockClear();
     navState.pathname = "/";
+    window.fetch = vi.fn().mockResolvedValue({
+      json: () => Promise.resolve({ suggestions: [] }),
+    }) as unknown as typeof fetch;
   });
 
   it("renders brand link", () => {
@@ -215,14 +218,37 @@ describe("Navbar", () => {
   });
 
   it("closes the mobile menu when the route changes", () => {
-    const { rerender } = renderWith(user);
+    // Reuse the same store so the assertion cannot pass via a remount.
+    const store = createStore(user);
+    const { rerender } = render(
+      <Provider store={store}>
+        <Navbar />
+      </Provider>,
+    );
     fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
     expect(screen.getByTestId("mobile-menu")).not.toHaveAttribute("hidden");
 
     navState.pathname = "/products";
-    rerender(navbar(user));
+    rerender(
+      <Provider store={store}>
+        <Navbar />
+      </Provider>,
+    );
 
     expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
     expect(screen.queryByTestId("mobile-notifications-link")).not.toBeInTheDocument();
+  });
+
+  it("closes the mobile menu when a search is submitted from the panel", () => {
+    renderWith(user);
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+
+    const input = screen.getByTestId("mobile-navbar-search");
+    fireEvent.change(input, { target: { value: "buds" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(mockNavigate).toHaveBeenCalledWith("/products?searchTerm=buds&page=1");
+    expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
+    expect(screen.queryByTestId("mobile-navbar-search")).not.toBeInTheDocument();
   });
 });

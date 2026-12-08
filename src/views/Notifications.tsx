@@ -27,7 +27,7 @@ const Notifications: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#09090F]">
       <div className="container mx-auto px-6 py-10 max-w-3xl">
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-8">
           <h1
             data-test="notifications-heading"
             className="font-display font-bold text-[#F0EEFF] text-3xl"
