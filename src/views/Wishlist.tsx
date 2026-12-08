@@ -50,13 +50,13 @@ const Wishlist: React.FC = () => {
 
         {items.length === 0 ? (
           <div className="text-center py-16">
-            <p data-test="wishlist-empty" className="text-[#7A7A8C] font-body text-lg mb-6">
+            <p data-test="wishlist-empty" className="text-[#9B9BAD] font-body text-lg mb-6">
               Nothing saved yet. Tap ♡ on anything you like.
             </p>
             <Link
               href="/products"
               data-test="wishlist-browse"
-              className="inline-block bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
+              className="inline-block bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
             >
               Browse products
             </Link>
@@ -98,7 +98,7 @@ const Wishlist: React.FC = () => {
                       type="button"
                       onClick={() => handleMoveToCart(item.productId)}
                       disabled={!item.product || item.product.stock === 0}
-                      className="flex-1 bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-40 disabled:cursor-not-allowed text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
+                      className="flex-1 bg-[#C2410C] hover:bg-[#A9350A] disabled:opacity-40 disabled:cursor-not-allowed text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
                     >
                       Move to cart
                     </button>

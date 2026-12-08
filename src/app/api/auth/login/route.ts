@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { findUserByEmail, toUserJson } from "@/lib/users";
-import { signSession, sessionCookieName } from "@/lib/session";
+import { signSession, sessionCookieName, sessionCookieOptions } from "@/lib/session";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
@@ -25,11 +25,6 @@ export async function POST(request: NextRequest) {
   }
   const token = await signSession({ id: user._id, email: user.email, role: user.role });
   const response = NextResponse.json({ user: toUserJson(user) });
-  response.cookies.set(sessionCookieName, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 7200,
-  });
+  response.cookies.set(sessionCookieName, token, sessionCookieOptions(7200));
   return response;
 }

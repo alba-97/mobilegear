@@ -20,7 +20,7 @@ const CATEGORIES = [
 const inputClass =
   "w-full bg-[#13131C] border border-[#252535] text-[#F0EEFF] rounded-lg px-4 py-2.5 font-body text-sm focus:outline-none focus:border-[#FF4500] transition-colors placeholder-[#3A3A4A]";
 const labelClass =
-  "block text-xs font-medium text-[#7A7A8C] mb-1.5 font-body uppercase tracking-wider";
+  "block text-xs font-medium text-[#9B9BAD] mb-1.5 font-body uppercase tracking-wider";
 
 const ProductsPage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -415,7 +415,7 @@ const ProductsPage: React.FC = () => {
           <button
             data-test="apply-filters"
             type="submit"
-            className="w-full bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase py-3 rounded-lg transition-colors"
+            className="w-full bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase py-3 rounded-lg transition-colors"
           >
             Apply Filters
           </button>

@@ -99,7 +99,7 @@ const OrderHistory: React.FC = () => {
 
         {orders.length === 0 ? (
           <div className="text-center py-16">
-            <p data-test="empty-orders" className="text-[#7A7A8C] font-body">
+            <p data-test="empty-orders" className="text-[#9B9BAD] font-body">
               No orders yet.
             </p>
           </div>
@@ -124,7 +124,7 @@ const OrderHistory: React.FC = () => {
                       >
                         Order #{order.id}
                       </Link>
-                      <p className="text-[#7A7A8C] font-body text-sm mt-0.5">
+                      <p className="text-[#9B9BAD] font-body text-sm mt-0.5">
                         {new Date(order.createdAt).toLocaleDateString()}
                       </p>
                     </div>
@@ -162,7 +162,7 @@ const OrderHistory: React.FC = () => {
                                       — {variantLabel}
                                     </span>
                                   ) : null}{" "}
-                                  <span className="text-[#7A7A8C]">x {item.quantity}</span>
+                                  <span className="text-[#9B9BAD]">x {item.quantity}</span>
                                 </span>
                                 <span className="text-[#F0EEFF] font-body text-sm font-medium">
                                   ${(item.price * item.quantity).toFixed(2)}
@@ -207,7 +207,7 @@ const OrderHistory: React.FC = () => {
                       </div>
                     )}
                     <div className="flex justify-between items-center">
-                      <span className="text-[#7A7A8C] font-body text-sm font-medium uppercase tracking-widest">
+                      <span className="text-[#9B9BAD] font-body text-sm font-medium uppercase tracking-widest">
                         Total
                       </span>
                       <span

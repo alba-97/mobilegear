@@ -57,7 +57,7 @@ const AdminOrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
   if (!order) {
     return (
       <AdminLayout>
-        <p data-test="admin-order-missing" className="text-center text-[#7A7A8C] font-body mt-8">
+        <p data-test="admin-order-missing" className="text-center text-[#9B9BAD] font-body mt-8">
           Order not found.
         </p>
       </AdminLayout>
@@ -69,7 +69,7 @@ const AdminOrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
       <Link
         href="/admin/orders"
         data-test="back-to-admin-orders"
-        className="text-[#7A7A8C] hover:text-[#F0EEFF] font-body text-sm transition-colors"
+        className="text-[#9B9BAD] hover:text-[#F0EEFF] font-body text-sm transition-colors"
       >
         ← All orders
       </Link>
@@ -82,7 +82,7 @@ const AdminOrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
           >
             Order #{order.id}
           </h1>
-          <p className="text-[#7A7A8C] font-body text-sm mt-1 break-words">
+          <p className="text-[#9B9BAD] font-body text-sm mt-1 break-words">
             {order.userId ? (
               `Customer #${order.userId}`
             ) : (
@@ -142,7 +142,7 @@ const AdminOrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
                         — {variantLabel}
                       </span>
                     ) : null}{" "}
-                    <span className="text-[#7A7A8C]">× {item.quantity}</span>
+                    <span className="text-[#9B9BAD]">× {item.quantity}</span>
                   </span>
                   <span className="text-[#F0EEFF] font-body">
                     ${(item.price * item.quantity).toFixed(2)}
@@ -157,7 +157,7 @@ const AdminOrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
             </p>
           )}
           <div className="flex justify-between mt-3 pt-3 border-t border-[#252535]">
-            <span className="text-[#7A7A8C] font-body text-sm">Total</span>
+            <span className="text-[#9B9BAD] font-body text-sm">Total</span>
             <span
               data-test="admin-order-total"
               className="font-display font-bold text-[#FF4500] text-lg"

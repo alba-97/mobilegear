@@ -59,12 +59,12 @@ const OrderList: React.FC<OrderListProps> = ({
                 key={col.field}
                 data-test={col.field === "total" ? "sort-total" : `th-${col.field}`}
                 onClick={() => onSort(col.field)}
-                className="py-3 px-4 text-left font-body text-xs text-[#7A7A8C] uppercase tracking-wider cursor-pointer hover:text-[#F0EEFF] transition-colors select-none"
+                className="py-3 px-4 text-left font-body text-xs text-[#9B9BAD] uppercase tracking-wider cursor-pointer hover:text-[#F0EEFF] transition-colors select-none"
               >
                 {col.label} {renderSortIcon(col.field)}
               </th>
             ))}
-            <th className="py-3 px-4 text-left font-body text-xs text-[#7A7A8C] uppercase tracking-wider">
+            <th className="py-3 px-4 text-left font-body text-xs text-[#9B9BAD] uppercase tracking-wider">
               Update
             </th>
           </tr>
@@ -94,7 +94,7 @@ const OrderList: React.FC<OrderListProps> = ({
                     >
                       Guest
                     </span>
-                    <span data-test="guest-email" className="text-xs text-[#7A7A8C]">
+                    <span data-test="guest-email" className="text-xs text-[#9B9BAD]">
                       {order.guestEmail}
                     </span>
                   </span>
@@ -120,6 +120,7 @@ const OrderList: React.FC<OrderListProps> = ({
               <td className="py-3 px-4">
                 <select
                   data-test="order-select"
+                  aria-label={`Status for order #${order.id}`}
                   value={order.status}
                   onChange={(e) => onStatusChange(order.id, e.target.value as Order["status"])}
                   className="bg-[#1E1E2C] border border-[#252535] text-[#9B9BAD] rounded-lg px-2 py-1.5 font-body text-xs focus:outline-none focus:border-[#FF4500] transition-colors"

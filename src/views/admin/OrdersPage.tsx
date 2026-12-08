@@ -93,6 +93,7 @@ const OrdersPage: React.FC = () => {
           />
           <select
             data-test="order-status-filter"
+            aria-label="Filter by order status"
             value={filters.status || ""}
             onChange={handleFilterChange}
             className={inputClass}

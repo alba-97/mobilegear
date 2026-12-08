@@ -163,7 +163,7 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
         <Link
           href="/orders"
           data-test="back-to-orders"
-          className="text-[#7A7A8C] hover:text-[#F0EEFF] font-body text-sm transition-colors"
+          className="text-[#9B9BAD] hover:text-[#F0EEFF] font-body text-sm transition-colors"
         >
           ← All orders
         </Link>
@@ -177,7 +177,7 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
             >
               Order #{order.id}
             </h1>
-            <p className="text-[#7A7A8C] font-body text-sm mt-1">
+            <p className="text-[#9B9BAD] font-body text-sm mt-1">
               Placed {new Date(order.createdAt).toLocaleString()}
             </p>
           </div>
@@ -213,7 +213,7 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
                         — {variantLabel}
                       </span>
                     ) : null}{" "}
-                    <span className="text-[#7A7A8C]">x {item.quantity}</span>
+                    <span className="text-[#9B9BAD]">x {item.quantity}</span>
                   </span>
                   <span className="text-[#F0EEFF] font-body text-sm font-medium">
                     ${(item.price * item.quantity).toFixed(2)}
@@ -261,7 +261,7 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
               )
             </p>
             <div className="flex justify-between items-center mt-3 pt-3 border-t border-[#252535]">
-              <span className="text-[#7A7A8C] font-body text-sm">Total</span>
+              <span className="text-[#9B9BAD] font-body text-sm">Total</span>
               <span
                 data-test="order-detail-total"
                 className="text-[#F0EEFF] font-body text-lg font-bold"
@@ -289,7 +289,7 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
           data-test="order-detail-buy-again"
           type="button"
           onClick={handleBuyAgain}
-          className="w-full bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase py-3.5 rounded-xl transition-colors"
+          className="w-full bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase py-3.5 rounded-xl transition-colors"
         >
           Buy these items again
         </button>

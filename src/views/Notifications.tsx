@@ -48,7 +48,7 @@ const Notifications: React.FC = () => {
                 data-test="notifications-read-all"
                 type="button"
                 onClick={() => dispatch(readAllNotifications())}
-                className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
+                className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
               >
                 Mark all read
               </button>
@@ -66,7 +66,7 @@ const Notifications: React.FC = () => {
         )}
 
         {visible.length === 0 ? (
-          <p data-test="notifications-empty" className="text-center text-[#7A7A8C] font-body py-16">
+          <p data-test="notifications-empty" className="text-center text-[#9B9BAD] font-body py-16">
             {filter === "unread" ? "No unread notifications." : "No notifications yet."}
           </p>
         ) : (
@@ -82,7 +82,7 @@ const Notifications: React.FC = () => {
                   {item.body && (
                     <p className="text-[#9B9BAD] font-body text-sm mt-1">{item.body}</p>
                   )}
-                  <p className="text-[#7A7A8C] font-body text-xs mt-2">
+                  <p className="text-[#9B9BAD] font-body text-xs mt-2">
                     {new Date(item.createdAt).toLocaleString()}
                   </p>
                 </div>

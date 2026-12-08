@@ -187,7 +187,7 @@ const Deals: React.FC = () => {
                   type="button"
                   data-test="deal-copy"
                   onClick={() => void handleCopy(coupon.code)}
-                  className={`mt-5 self-start rounded-lg bg-[#FF4500] px-4 py-2 font-display text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-[#FF6B47] ${focusRing}`}
+                  className={`mt-5 self-start rounded-lg bg-[#C2410C] px-4 py-2 font-display text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-[#A9350A] ${focusRing}`}
                 >
                   {buttonLabel}
                 </button>

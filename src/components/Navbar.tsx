@@ -6,12 +6,15 @@ import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../store";
 import { logoutUser } from "../store/slices/authSlice";
 import { AppDispatch } from "../store";
-import { BsCart3, BsChevronDown, BsHeart } from "react-icons/bs";
+import { BsCart3, BsChevronDown, BsHeart, BsList, BsXLg } from "react-icons/bs";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { fetchWishlist } from "../store/slices/wishlistSlice";
 import SearchBox from "./SearchBox";
 import NotificationBell from "./NotificationBell";
+
+const mobileLinkClass =
+  "flex min-h-11 items-center rounded-lg px-3 font-body text-sm font-medium text-[#9B9BAD] hover:bg-[#1E1E2C] hover:text-[#F0EEFF] transition-colors";
 
 const Navbar = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -20,8 +23,11 @@ const Navbar = () => {
   const { items } = useSelector((state: RootState) => state.cart);
   const { ids: wishlistIds } = useSelector((state: RootState) => state.wishlist);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -41,11 +47,56 @@ const Navbar = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // Close the mobile panel on Escape (returning focus to the toggle) or on any
+  // pointer press outside it.
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setIsMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      if (menuButtonRef.current?.contains(target)) return;
+      setIsMenuOpen(false);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handlePointerDown);
+    };
+  }, [isMenuOpen]);
+
+  // Never leave the panel open behind the desktop layout when the viewport grows.
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(min-width: 768px)");
+    const handleChange = () => {
+      if (query.matches) setIsMenuOpen(false);
+    };
+    query.addEventListener?.("change", handleChange);
+    return () => query.removeEventListener?.("change", handleChange);
+  }, []);
+
+  const closeMenu = () => setIsMenuOpen(false);
+
   const handleLogout = () => {
     dispatch(logoutUser());
     router.push("/login");
     setIsDropdownOpen(false);
+    setIsMenuOpen(false);
   };
+
+  const cartLabel =
+    items.length > 0 ? `Cart, ${items.length} item${items.length === 1 ? "" : "s"}` : "Cart";
+  const wishlistCount = mounted ? wishlistIds.length : 0;
+  const wishlistLabel =
+    wishlistCount > 0
+      ? `Wishlist, ${wishlistCount} item${wishlistCount === 1 ? "" : "s"}`
+      : "Wishlist";
 
   return (
     <nav data-test="navbar" className="bg-[#13131C] border-b border-[#252535]">
@@ -58,29 +109,32 @@ const Navbar = () => {
           Mobile<span className="text-[#FF4500]">Gear</span>
         </Link>
 
-        <div className="flex items-center gap-7">
-          <SearchBox />
-          <Link
-            href="/products"
-            data-test="products-link"
-            className="text-[#7A7A8C] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
-          >
-            Products
-          </Link>
-          <Link
-            href="/compare"
-            data-test="compare-link"
-            className="text-[#7A7A8C] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
-          >
-            Compare
-          </Link>
+        <div className="flex items-center gap-4 md:gap-7">
+          <div className="hidden md:flex items-center gap-7">
+            <SearchBox />
+            <Link
+              href="/products"
+              data-test="products-link"
+              className="text-[#9B9BAD] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
+            >
+              Products
+            </Link>
+            <Link
+              href="/compare"
+              data-test="compare-link"
+              className="text-[#9B9BAD] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
+            >
+              Compare
+            </Link>
+          </div>
 
           <Link
             href="/cart"
             data-test="cart-link"
-            className="relative text-[#7A7A8C] hover:text-[#F0EEFF] transition-colors"
+            aria-label={cartLabel}
+            className="relative text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
           >
-            <BsCart3 className="text-xl" />
+            <BsCart3 className="text-xl" aria-hidden="true" focusable="false" />
             <AnimatePresence>
               {items.length > 0 && (
                 <motion.span
@@ -88,7 +142,8 @@ const Navbar = () => {
                   animate={{ scale: 1 }}
                   exit={{ scale: 0 }}
                   data-test="cart-badge"
-                  className="absolute -top-2 -right-2 bg-[#FF4500] text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold font-body"
+                  aria-hidden="true"
+                  className="absolute -top-2 -right-2 bg-[#C2410C] text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold font-body"
                 >
                   {items.length}
                 </motion.span>
@@ -99,17 +154,19 @@ const Navbar = () => {
           <Link
             href="/wishlist"
             data-test="wishlist-link"
-            className="relative text-[#7A7A8C] hover:text-[#F0EEFF] transition-colors"
+            aria-label={wishlistLabel}
+            className="relative text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors"
           >
-            <BsHeart className="text-xl" />
+            <BsHeart className="text-xl" aria-hidden="true" focusable="false" />
             <AnimatePresence>
-              {mounted && wishlistIds.length > 0 && (
+              {wishlistCount > 0 && (
                 <motion.span
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   exit={{ scale: 0 }}
                   data-test="wishlist-badge"
-                  className="absolute -top-2 -right-2 bg-[#FF4500] text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold font-body"
+                  aria-hidden="true"
+                  className="absolute -top-2 -right-2 bg-[#C2410C] text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold font-body"
                 >
                   {wishlistIds.length}
                 </motion.span>
@@ -117,17 +174,23 @@ const Navbar = () => {
             </AnimatePresence>
           </Link>
 
-          {mounted && <NotificationBell />}
+          {mounted && (
+            <div className="hidden md:block">
+              <NotificationBell />
+            </div>
+          )}
 
           {mounted && isAuthenticated ? (
-            <div className="relative" ref={dropdownRef}>
+            <div className="relative hidden md:block" ref={dropdownRef}>
               <button
                 data-test="user-name"
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                className="flex items-center gap-1.5 text-[#7A7A8C] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
+                className="flex items-center gap-1.5 text-[#9B9BAD] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
               >
                 <span>{user?.firstName}</span>
                 <BsChevronDown
+                  aria-hidden="true"
+                  focusable="false"
                   className={`w-3 h-3 transition-transform duration-200 ${isDropdownOpen ? "rotate-180" : ""}`}
                 />
               </button>
@@ -188,24 +251,146 @@ const Navbar = () => {
               </AnimatePresence>
             </div>
           ) : (
-            <div className="flex items-center gap-4">
+            <div className="hidden md:flex items-center gap-4">
               <Link
                 href="/login"
                 data-test="login-link"
-                className="text-[#7A7A8C] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
+                className="text-[#9B9BAD] hover:text-[#F0EEFF] font-body text-sm font-medium transition-colors"
               >
                 Login
               </Link>
               <Link
                 href="/register"
                 data-test="register-link"
-                className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
+                className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-body text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
               >
                 Register
               </Link>
             </div>
           )}
+
+          <button
+            ref={menuButtonRef}
+            type="button"
+            data-test="mobile-menu-toggle"
+            aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={isMenuOpen}
+            aria-controls="mobile-menu"
+            onClick={() => setIsMenuOpen((open) => !open)}
+            className="md:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#252535] text-[#9B9BAD] hover:text-[#F0EEFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4500] transition-colors"
+          >
+            {isMenuOpen ? (
+              <BsXLg aria-hidden="true" focusable="false" className="text-xl" />
+            ) : (
+              <BsList aria-hidden="true" focusable="false" className="text-xl" />
+            )}
+          </button>
         </div>
+      </div>
+
+      <div
+        id="mobile-menu"
+        ref={menuRef}
+        data-test="mobile-menu"
+        hidden={!isMenuOpen}
+        className="md:hidden border-t border-[#252535] bg-[#13131C]"
+      >
+        {isMenuOpen && (
+          <div className="container mx-auto px-6 py-4">
+            <SearchBox className="relative block w-full" inputTestId="mobile-navbar-search" />
+            <nav aria-label="Mobile" className="mt-3 flex flex-col gap-1">
+              <Link
+                href="/products"
+                data-test="mobile-products-link"
+                className={mobileLinkClass}
+                onClick={closeMenu}
+              >
+                Products
+              </Link>
+              <Link
+                href="/compare"
+                data-test="mobile-compare-link"
+                className={mobileLinkClass}
+                onClick={closeMenu}
+              >
+                Compare
+              </Link>
+              {mounted && isAuthenticated ? (
+                <>
+                  <Link
+                    href="/orders"
+                    data-test="mobile-orders-link"
+                    className={mobileLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Orders
+                  </Link>
+                  <Link
+                    href="/wishlist"
+                    data-test="mobile-wishlist-link"
+                    className={mobileLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Wishlist
+                  </Link>
+                  <Link
+                    href="/returns"
+                    data-test="mobile-returns-link"
+                    className={mobileLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Returns
+                  </Link>
+                  <Link
+                    href="/profile"
+                    data-test="mobile-profile-link"
+                    className={mobileLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Profile
+                  </Link>
+                  {user?.role === "admin" && (
+                    <Link
+                      href="/admin/orders"
+                      data-test="mobile-dashboard-link"
+                      className={mobileLinkClass}
+                      onClick={closeMenu}
+                    >
+                      Dashboard
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    data-test="mobile-logout-link"
+                    onClick={handleLogout}
+                    className="flex min-h-11 items-center rounded-lg px-3 text-left font-body text-sm font-medium text-[#FF4500] hover:bg-[#1E1E2C] transition-colors"
+                  >
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    data-test="mobile-login-link"
+                    className={mobileLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    href="/register"
+                    data-test="mobile-register-link"
+                    className={mobileLinkClass}
+                    onClick={closeMenu}
+                  >
+                    Register
+                  </Link>
+                </>
+              )}
+            </nav>
+          </div>
+        )}
       </div>
     </nav>
   );

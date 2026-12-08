@@ -83,7 +83,7 @@ const Reports: React.FC = () => {
             type="button"
             onClick={handleExport}
             disabled={!report}
-            className="bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-50 text-white font-body text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
+            className="bg-[#C2410C] hover:bg-[#A9350A] disabled:opacity-50 text-white font-body text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
           >
             Export CSV
           </button>
@@ -117,7 +117,7 @@ const Reports: React.FC = () => {
                 key={stat.label}
                 className="bg-[#13131C] border border-[#252535] rounded-2xl p-5"
               >
-                <p className="text-[#7A7A8C] font-body text-xs uppercase tracking-widest">
+                <p className="text-[#9B9BAD] font-body text-xs uppercase tracking-widest">
                   {stat.label}
                 </p>
                 <p
@@ -134,7 +134,7 @@ const Reports: React.FC = () => {
             <section className="bg-[#13131C] border border-[#252535] rounded-2xl p-6">
               <h2 className="font-display font-bold text-[#F0EEFF] text-lg mb-4">Revenue by day</h2>
               {report.byDay.length === 0 ? (
-                <p data-test="reports-empty-days" className="text-[#7A7A8C] font-body text-sm">
+                <p data-test="reports-empty-days" className="text-[#9B9BAD] font-body text-sm">
                   No sales in this period.
                 </p>
               ) : (
@@ -153,7 +153,7 @@ const Reports: React.FC = () => {
                 Revenue by category
               </h2>
               {report.byCategory.length === 0 ? (
-                <p className="text-[#7A7A8C] font-body text-sm">No sales in this period.</p>
+                <p className="text-[#9B9BAD] font-body text-sm">No sales in this period.</p>
               ) : (
                 <Bars
                   values={report.byCategory.map((point) => ({
@@ -168,7 +168,7 @@ const Reports: React.FC = () => {
             <section className="bg-[#13131C] border border-[#252535] rounded-2xl p-6">
               <h2 className="font-display font-bold text-[#F0EEFF] text-lg mb-4">Top products</h2>
               {report.topProducts.length === 0 ? (
-                <p className="text-[#7A7A8C] font-body text-sm">No sales in this period.</p>
+                <p className="text-[#9B9BAD] font-body text-sm">No sales in this period.</p>
               ) : (
                 <div className="space-y-2">
                   {report.topProducts.map((product, index) => (
@@ -180,7 +180,7 @@ const Reports: React.FC = () => {
                       <span className="text-[#9B9BAD] font-body text-sm">
                         <span className="text-[#FF4500] font-bold mr-2">#{index + 1}</span>
                         {product.name}
-                        <span className="text-[#7A7A8C]"> × {product.units}</span>
+                        <span className="text-[#9B9BAD]"> × {product.units}</span>
                       </span>
                       <span className="text-[#F0EEFF] font-body text-sm font-semibold">
                         ${product.revenue.toFixed(2)}

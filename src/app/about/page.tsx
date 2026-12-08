@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const linkClass =
-  "text-[#FF4500] hover:text-[#FF6B47] transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4500] focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090F]";
+  "text-[#FF4500] underline underline-offset-2 hover:text-[#FF6B47] transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4500] focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090F]";
 
 export default function AboutPage() {
   return (

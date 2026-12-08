@@ -162,6 +162,7 @@ const AdminDashboard: React.FC = () => {
             </h1>
             <select
               data-test="status-filter"
+              aria-label="Filter orders by status"
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
               className="bg-[#13131C] border border-[#252535] text-[#9B9BAD] rounded-lg px-3 py-2 font-body text-sm focus:outline-none focus:border-[#FF4500] transition-colors"
@@ -186,11 +187,12 @@ const AdminDashboard: React.FC = () => {
                     >
                       Order #{order.id}
                     </p>
-                    <p className="text-[#7A7A8C] font-body text-xs mt-0.5">
+                    <p className="text-[#9B9BAD] font-body text-xs mt-0.5">
                       {new Date(order.createdAt).toLocaleDateString()}
                     </p>
                   </div>
                   <select
+                    aria-label={`Status for order #${order.id}`}
                     value={order.status}
                     onChange={(e) =>
                       handleStatusChange(order.id, e.target.value as Order["status"])
@@ -210,7 +212,7 @@ const AdminDashboard: React.FC = () => {
                   className="border-t border-[#252535] pt-4 grid grid-cols-1 md:grid-cols-2 gap-4"
                 >
                   <div>
-                    <p className="font-body text-xs text-[#7A7A8C] uppercase tracking-wider mb-2">
+                    <p className="font-body text-xs text-[#9B9BAD] uppercase tracking-wider mb-2">
                       Items
                     </p>
                     <div className="space-y-1">
@@ -234,7 +236,7 @@ const AdminDashboard: React.FC = () => {
                     </div>
                   </div>
                   <div>
-                    <p className="font-body text-xs text-[#7A7A8C] uppercase tracking-wider mb-2">
+                    <p className="font-body text-xs text-[#9B9BAD] uppercase tracking-wider mb-2">
                       Shipping
                     </p>
                     <div className="text-[#9B9BAD] font-body text-sm space-y-0.5">
@@ -249,7 +251,7 @@ const AdminDashboard: React.FC = () => {
                 </div>
 
                 <div className="border-t border-[#252535] mt-4 pt-4 flex justify-between items-center">
-                  <span className="text-[#7A7A8C] font-body text-sm">Total</span>
+                  <span className="text-[#9B9BAD] font-body text-sm">Total</span>
                   <span
                     data-test="order-total"
                     className="font-display font-bold text-[#FF4500] text-lg"
@@ -293,6 +295,7 @@ const AdminDashboard: React.FC = () => {
               />
               <select
                 data-test="product-category"
+                aria-label="Product category"
                 value={newProduct.category}
                 onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
                 required
@@ -325,7 +328,7 @@ const AdminDashboard: React.FC = () => {
                       {editingProductData?.stock}
                     </span>
                   </p>
-                  <p className="text-[#7A7A8C] font-body text-xs mt-1">
+                  <p className="text-[#9B9BAD] font-body text-xs mt-1">
                     Price and stock are managed per option.
                   </p>
                   <Link
@@ -414,7 +417,7 @@ const AdminDashboard: React.FC = () => {
               <button
                 data-test={editingProduct ? "update-product-btn" : "add-product-btn"}
                 type="submit"
-                className="flex-1 bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase py-3 rounded-lg transition-colors"
+                className="flex-1 bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase py-3 rounded-lg transition-colors"
               >
                 {editingProduct ? "Update" : "Add Product"}
               </button>
@@ -432,7 +435,7 @@ const AdminDashboard: React.FC = () => {
           </form>
 
           {productsLoading ? (
-            <p className="text-[#7A7A8C] font-body text-sm">Loading products...</p>
+            <p className="text-[#9B9BAD] font-body text-sm">Loading products...</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {products?.map((product: Product) => (
@@ -445,14 +448,14 @@ const AdminDashboard: React.FC = () => {
                     <p className="font-body font-medium text-[#F0EEFF] text-sm line-clamp-1">
                       {product.name}
                     </p>
-                    <p className="text-[#7A7A8C] font-body text-xs capitalize mt-0.5">
+                    <p className="text-[#9B9BAD] font-body text-xs capitalize mt-0.5">
                       {product.category}
                     </p>
                     <div className="flex justify-between items-center mt-1">
                       <span className="font-display font-bold text-[#FF4500]">
                         ${product.price.toFixed?.(2)}
                       </span>
-                      <span className="text-[#7A7A8C] font-body text-xs">
+                      <span className="text-[#9B9BAD] font-body text-xs">
                         Stock: {product.stock}
                         {(product.variantCount ?? product.variants?.length ?? 0) > 1
                           ? ` · ${product.variantCount ?? product.variants?.length} variants`
