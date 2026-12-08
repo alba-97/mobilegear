@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getProduct } from "@/lib/products";
 import { paymentProvider } from "@/lib/payments";
-import { currentSession } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
-  const session = await currentSession();
-  if (!session) return NextResponse.json({ message: "No token provided" }, { status: 401 });
   const body = (await request.json().catch(() => null)) as {
     items?: Array<{ productId: number; quantity: number }>;
   } | null;

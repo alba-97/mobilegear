@@ -129,10 +129,10 @@ describe("Cart", () => {
     expect(store.getState().cart.items).toHaveLength(0);
   });
 
-  it("navigates to /login on checkout when not logged in", () => {
+  it("navigates to /checkout on checkout when not logged in", () => {
     renderWith([cartItem], null);
     fireEvent.click(screen.getByTestId("checkout-btn"));
-    expect(mockNavigate).toHaveBeenCalledWith("/login");
+    expect(mockNavigate).toHaveBeenCalledWith("/checkout");
   });
 
   it("navigates to /checkout on checkout when logged in", () => {

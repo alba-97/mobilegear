@@ -45,6 +45,28 @@ describe("orderService", () => {
       });
       expect(result).toEqual(mockOrder);
     });
+
+    it("returns the guest access token untouched", async () => {
+      const withToken = {
+        ...mockOrder,
+        userId: null,
+        guestEmail: "guest@example.com",
+        accessToken: "tok_123",
+      };
+      mockedAxios.post.mockResolvedValue({ data: withToken });
+
+      const result = await orderService.create({
+        items: mockOrder.items,
+        totalAmount: mockOrder.total,
+        paymentIntentId: "pi_123",
+        status: "completed",
+        guestEmail: "guest@example.com",
+        shippingAddress: mockOrder.shippingAddress,
+      });
+
+      expect(result.accessToken).toBe("tok_123");
+      expect(result.guestEmail).toBe("guest@example.com");
+    });
   });
 
   describe("getUserOrders", () => {
@@ -84,6 +106,21 @@ describe("orderService", () => {
         withCredentials: true,
       });
       expect(result).toEqual(response.data);
+    });
+  });
+
+  describe("getGuestOrder", () => {
+    it("fetches a guest order with the token param", async () => {
+      const guestOrder = { ...mockOrder, userId: null, guestEmail: "guest@example.com" };
+      mockedAxios.get.mockResolvedValue({ data: guestOrder });
+
+      const result = await orderService.getGuestOrder(7, "tok");
+
+      expect(mockedAxios.get).toHaveBeenCalledWith(expect.stringContaining("/orders/7"), {
+        params: { token: "tok" },
+        withCredentials: true,
+      });
+      expect(result).toEqual(guestOrder);
     });
   });
 

@@ -1,11 +1,17 @@
 import axios from "axios";
-import { Order, CreateOrderPayload, OrderFilters, OrdersResponse } from "../interfaces/order";
+import {
+  Order,
+  CreateOrderPayload,
+  CreateOrderResponse,
+  OrderFilters,
+  OrdersResponse,
+} from "../interfaces/order";
 
 const API_URL = "/api";
 
 export const orderService = {
-  create: async (orderData: CreateOrderPayload): Promise<Order> => {
-    const { data } = await axios.post<Order>(`${API_URL}/orders`, orderData, {
+  create: async (orderData: CreateOrderPayload): Promise<CreateOrderResponse> => {
+    const { data } = await axios.post<CreateOrderResponse>(`${API_URL}/orders`, orderData, {
       withCredentials: true,
     });
     return data;
@@ -28,6 +34,14 @@ export const orderService = {
 
   getById: async (orderId: number): Promise<Order> => {
     const { data } = await axios.get<Order>(`${API_URL}/orders/${orderId}`, {
+      withCredentials: true,
+    });
+    return data;
+  },
+
+  getGuestOrder: async (orderId: number, token: string): Promise<Order> => {
+    const { data } = await axios.get<Order>(`${API_URL}/orders/${orderId}`, {
+      params: { token },
       withCredentials: true,
     });
     return data;

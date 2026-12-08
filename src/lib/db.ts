@@ -22,8 +22,64 @@ export function getDb(): DatabaseSync {
   ensureColumn(db, "orders", "tracking_ref", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "orders", "shipping_method", "TEXT NOT NULL DEFAULT 'standard'");
   ensureColumn(db, "orders", "shipping_cost", "REAL NOT NULL DEFAULT 0");
+  ensureColumn(db, "orders", "guest_email", "TEXT NOT NULL DEFAULT ''");
+  rebuildOrdersForGuestCheckout(db);
   cached = db;
   return db;
+}
+
+function rebuildOrdersForGuestCheckout(db: DatabaseSync): void {
+  const columns = db.prepare("PRAGMA table_info(orders)").all() as unknown as Array<{
+    name: string;
+    notnull: number;
+  }>;
+  const userIdColumn = columns.find((col) => col.name === "user_id");
+  if (!userIdColumn || userIdColumn.notnull === 0) return;
+
+  db.exec("PRAGMA foreign_keys = OFF;");
+  db.exec("BEGIN;");
+  try {
+    db.exec(`
+      CREATE TABLE orders_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        status TEXT NOT NULL,
+        total REAL NOT NULL,
+        payment_intent_id TEXT NOT NULL,
+        shipping_address_id INTEGER NOT NULL REFERENCES shipping_addresses(id),
+        coupon_code TEXT NOT NULL DEFAULT '',
+        discount REAL NOT NULL DEFAULT 0,
+        tracking_ref TEXT NOT NULL DEFAULT '',
+        shipping_method TEXT NOT NULL DEFAULT 'standard',
+        shipping_cost REAL NOT NULL DEFAULT 0,
+        guest_email TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO orders_new (
+        id, user_id, status, total, payment_intent_id, shipping_address_id,
+        coupon_code, discount, tracking_ref, shipping_method, shipping_cost,
+        guest_email, created_at, updated_at
+      )
+      SELECT
+        id, user_id, status, total, payment_intent_id, shipping_address_id,
+        coupon_code, discount, tracking_ref, shipping_method, shipping_cost,
+        '', created_at, updated_at
+      FROM orders;
+      DROP TABLE orders;
+      ALTER TABLE orders_new RENAME TO orders;
+    `);
+    db.exec("COMMIT;");
+  } catch (error) {
+    db.exec("ROLLBACK;");
+    db.exec("PRAGMA foreign_keys = ON;");
+    throw error;
+  }
+  db.exec("PRAGMA foreign_keys = ON;");
+  const violations = db.prepare("PRAGMA foreign_key_check").all() as unknown as unknown[];
+  if (violations.length > 0) {
+    throw new Error("Foreign key check failed after rebuilding orders for guest checkout");
+  }
 }
 
 function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string): void {
@@ -70,11 +126,12 @@ function migrate(db: DatabaseSync): void {
     );
     CREATE TABLE IF NOT EXISTS orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
       status TEXT NOT NULL,
       total REAL NOT NULL,
       payment_intent_id TEXT NOT NULL,
       shipping_address_id INTEGER NOT NULL REFERENCES shipping_addresses(id),
+      guest_email TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );

@@ -86,6 +86,19 @@ const OrderList: React.FC<OrderListProps> = ({
                 >
                   #{order.id}
                 </Link>
+                {!order.userId && (
+                  <span className="ml-2 inline-flex items-center gap-2">
+                    <span
+                      data-test="guest-badge"
+                      className="text-[10px] font-body font-semibold uppercase tracking-wider border border-[#FF4500]/40 text-[#FF6B47] rounded-full px-2 py-0.5"
+                    >
+                      Guest
+                    </span>
+                    <span data-test="guest-email" className="text-xs text-[#7A7A8C]">
+                      {order.guestEmail}
+                    </span>
+                  </span>
+                )}
               </td>
               <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">
                 {new Date(order.createdAt).toLocaleDateString()}
