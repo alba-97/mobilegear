@@ -6,6 +6,7 @@ import Link from "next/link";
 import { RootState, AppDispatch } from "../store";
 import { fetchMyReturns } from "../store/slices/returnsSlice";
 import Spinner from "../components/Spinner";
+import { displayVariantLabel } from "../utils/variantLabel";
 
 const statusStyle: Record<string, string> = {
   requested: "bg-amber-500/10 text-amber-400 border-amber-500/20",
@@ -80,12 +81,19 @@ const Returns: React.FC = () => {
                   </span>
                 </div>
                 <div className="space-y-1 mb-3">
-                  {item.items.map((line) => (
-                    <p key={line.productId} className="text-[#9B9BAD] font-body text-sm">
-                      {line.productName} × {line.quantity} - $
-                      {(line.price * line.quantity).toFixed(2)}
-                    </p>
-                  ))}
+                  {item.items.map((line) => {
+                    const variantLabel = displayVariantLabel(line.variantLabel);
+                    return (
+                      <p
+                        key={`${line.productId}:${line.variantId ?? 0}`}
+                        className="text-[#9B9BAD] font-body text-sm"
+                      >
+                        {line.productName}
+                        {variantLabel ? ` — ${variantLabel}` : ""} × {line.quantity} - $
+                        {(line.price * line.quantity).toFixed(2)}
+                      </p>
+                    );
+                  })}
                 </div>
                 <p className="text-[#9B9BAD] font-body text-sm mb-3">“{item.reason}”</p>
                 <div className="flex justify-between items-center border-t border-[#252535] pt-3">

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { AppDispatch } from "../store";
 import { Product } from "../store/slices/productSlice";
-import { addToCart } from "../store/slices/cartSlice";
+import { addToCart, cartPayloadForProduct } from "../store/slices/cartSlice";
 import Spinner from "./Spinner";
 import WishlistButton from "./WishlistButton";
 import CompareButton from "./CompareButton";
@@ -85,7 +85,7 @@ const ProductList = memo(({ products, error, loading }: ProductListProps) => {
               <div className="flex items-center gap-2">
                 <button
                   data-test="add-to-cart"
-                  onClick={() => dispatch(addToCart(product))}
+                  onClick={() => dispatch(addToCart(cartPayloadForProduct(product)))}
                   className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
                 >
                   Add to cart

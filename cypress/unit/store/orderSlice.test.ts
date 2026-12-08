@@ -5,9 +5,11 @@ import orderReducer, {
   fetchUserOrders,
   fetchAllOrders,
   updateOrderStatus,
+  cancelOrder,
 } from "@/store/slices/orderSlice";
 import { configureStore } from "@reduxjs/toolkit";
 import { orderService } from "@/services/order.service";
+import type { Order } from "@/interfaces/order";
 
 vi.mock("@/services/order.service");
 const mockedService = vi.mocked(orderService, true);
@@ -125,6 +127,68 @@ describe("orderSlice", () => {
       await store.dispatch(updateOrderStatus({ orderId: 1, status: "shipped" }));
 
       expect(store.getState().orders.orders[0].status).toBe("shipped");
+    });
+  });
+
+  describe("cancelOrder", () => {
+    const createStoreWithOrder = () => {
+      const base = orderReducer(undefined, { type: "@@INIT" });
+      return configureStore({
+        reducer: { orders: orderReducer },
+        preloadedState: {
+          orders: { ...base, orders: [mockOrder], currentOrder: mockOrder },
+        },
+      });
+    };
+
+    it("replaces the current order and the matching list row on success", async () => {
+      const cancelled = { ...mockOrder, status: "cancelled" as const };
+      mockedService.cancel.mockResolvedValue(cancelled);
+      const store = createStoreWithOrder();
+
+      await store.dispatch(cancelOrder(1));
+
+      const state = store.getState().orders;
+      expect(mockedService.cancel).toHaveBeenCalledWith(1);
+      expect(state.currentOrder?.status).toBe("cancelled");
+      expect(state.orders[0].status).toBe("cancelled");
+      expect(state.isCancelling).toBe(false);
+      expect(state.actionError).toBeNull();
+    });
+
+    it("sets only actionError on rejection and keeps the order", async () => {
+      mockedService.cancel.mockRejectedValue({
+        response: { status: 409, data: { message: "Order can no longer be cancelled" } },
+      });
+      const store = createStoreWithOrder();
+
+      await store.dispatch(cancelOrder(1));
+
+      const state = store.getState().orders;
+      expect(state.isCancelling).toBe(false);
+      expect(state.actionError).toBe("Order can no longer be cancelled");
+      expect(state.error).toBeNull();
+      expect(state.isLoading).toBe(false);
+      expect(state.currentOrder?.status).toBe("pending");
+    });
+
+    it("sets isCancelling while the request is in flight", async () => {
+      let resolveCancel: (value: Order) => void = () => {};
+      mockedService.cancel.mockReturnValue(
+        new Promise<Order>((resolve) => {
+          resolveCancel = resolve;
+        }),
+      );
+      const store = createStoreWithOrder();
+
+      const pending = store.dispatch(cancelOrder(1));
+
+      expect(store.getState().orders.isCancelling).toBe(true);
+      expect(store.getState().orders.actionError).toBeNull();
+
+      resolveCancel({ ...mockOrder, status: "cancelled" });
+      await pending;
+      expect(store.getState().orders.isCancelling).toBe(false);
     });
   });
 });

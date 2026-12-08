@@ -22,7 +22,7 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     <div className="min-h-screen bg-[#09090F]">
       <nav className="bg-[#13131C] border-b border-[#252535]">
         <div className="container mx-auto px-6">
-          <div className="flex items-center gap-2 h-14">
+          <div className="flex items-center gap-2 h-14 overflow-x-auto whitespace-nowrap">
             <span
               data-test="admin-badge"
               className="text-[#7A7A8C] font-body text-xs uppercase tracking-widest mr-4"

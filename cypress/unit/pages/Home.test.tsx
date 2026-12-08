@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
@@ -6,10 +6,14 @@ import authReducer from "@/store/slices/authSlice";
 import productReducer from "@/store/slices/productSlice";
 import Home from "@/views/Home";
 import { User } from "@/interfaces/auth";
+import { PublicCoupon } from "@/interfaces/coupon";
 import { productService } from "@/services/product.service";
+import { couponService } from "@/services/coupon.service";
 
 vi.mock("@/services/product.service");
 const mockedService = vi.mocked(productService, true);
+vi.mock("@/services/coupon.service");
+const mockedCouponService = vi.mocked(couponService, true);
 
 vi.mock("react-multi-carousel", () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -45,11 +49,12 @@ const createStore = (user: User | null = null) =>
     },
   });
 
-const renderWith = (user: User | null = null) => {
+const renderWith = (user: User | null = null, coupons: PublicCoupon[] = []) => {
   mockedService.getAll.mockResolvedValue({
     products: mockProducts,
     pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
   });
+  mockedCouponService.getPublic.mockResolvedValue({ coupons });
   return render(
     <Provider store={createStore(user)}>
       <>
@@ -108,5 +113,31 @@ describe("Home", () => {
   it("renders Featured section", () => {
     renderWith();
     expect(screen.getByTestId("featured-heading")).toBeInTheDocument();
+  });
+
+  it("renders the trust strip", () => {
+    renderWith();
+    expect(screen.getByTestId("trust-strip")).toBeInTheDocument();
+  });
+
+  it("hides Deals when no public coupons are returned", async () => {
+    renderWith();
+    await waitFor(() => expect(mockedCouponService.getPublic).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("deals-section")).not.toBeInTheDocument();
+  });
+
+  it("renders Deals when a public coupon is returned", async () => {
+    renderWith(null, [
+      {
+        code: "WELCOME10",
+        kind: "percent",
+        value: 10,
+        minTotal: 0,
+        endsAt: "2027-01-01T00:00:00.000Z",
+      },
+    ]);
+
+    expect(await screen.findByTestId("deals-section")).toBeInTheDocument();
+    expect(screen.getByTestId("deal-code")).toHaveTextContent("WELCOME10");
   });
 });

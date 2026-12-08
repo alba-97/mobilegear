@@ -88,4 +88,11 @@ describe("Admin ProductList", () => {
     const names = await screen.findAllByTestId("product-name");
     expect(names[0]).toHaveTextContent("Phone");
   });
+
+  it("links each product to its variant manager", async () => {
+    render(<ProductList products={mockProducts} onDelete={vi.fn()} />);
+    const links = await screen.findAllByTestId("manage-variants");
+    expect(links[0]).toHaveAttribute("href", "/admin/products/1/variants");
+    expect(links[1]).toHaveAttribute("href", "/admin/products/2/variants");
+  });
 });

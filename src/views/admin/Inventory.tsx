@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState, AppDispatch } from "../../store";
 import { fetchInventory, restockProduct, setThreshold } from "../../store/slices/inventorySlice";
@@ -78,6 +79,9 @@ const Inventory: React.FC = () => {
         <h2 className="font-display font-bold text-[#F0EEFF] text-lg">
           Low stock{" "}
           <span className="text-[#7A7A8C] font-body text-sm font-normal">(≤ {threshold})</span>
+          <span className="block text-[#7A7A8C] font-body text-xs font-normal">
+            Restock adds to the product&apos;s default option.
+          </span>
         </h2>
         <select
           data-test="inventory-threshold"
@@ -125,6 +129,12 @@ const Inventory: React.FC = () => {
                     className="py-3 px-4 font-body text-sm text-[#F0EEFF]"
                   >
                     {product.name}
+                    <Link
+                      href={`/admin/products/${product.id}/variants`}
+                      className="block text-[#7A7A8C] hover:text-[#FF4500] text-xs mt-0.5"
+                    >
+                      Manage variants
+                    </Link>
                   </td>
                   <td className="py-3 px-4 font-body text-sm text-[#9B9BAD] capitalize">
                     {product.category}

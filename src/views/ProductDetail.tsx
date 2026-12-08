@@ -17,6 +17,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
   const dispatch = useDispatch<AppDispatch>();
   const { selectedProduct, loading, error } = useSelector((state: RootState) => state.products);
   const [quantity, setQuantity] = useState(1);
+  const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
 
   useEffect(() => {
     if (id) dispatch(fetchProductById(parseInt(id)));
@@ -36,12 +37,6 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
     }
   }, [selectedProduct]);
 
-  const handleAddToCart = () => {
-    if (selectedProduct) {
-      for (let i = 0; i < quantity; i++) dispatch(addToCart(selectedProduct));
-    }
-  };
-
   if (loading) return <Spinner />;
   if (error)
     return (
@@ -56,15 +51,58 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
       </p>
     );
 
-  const stockStatus =
-    selectedProduct.stock > 10
+  const variantData = Array.isArray(selectedProduct.variants)
+    ? selectedProduct.variants
+    : undefined;
+  const activeVariants = (variantData ?? []).filter((variant) => variant.active);
+  const inStockVariants = activeVariants.filter((variant) => variant.stock > 0);
+  const defaultChoice = activeVariants.find(
+    (variant) => variant.id === selectedProduct.defaultVariantId && variant.stock > 0,
+  );
+  const selectedVariant =
+    activeVariants.find((variant) => variant.id === selectedVariantId) ??
+    defaultChoice ??
+    inStockVariants[0] ??
+    activeVariants[0] ??
+    null;
+  const hasVariants = variantData !== undefined;
+  const unavailable = hasVariants && !selectedVariant;
+
+  const displayPrice = selectedVariant ? selectedVariant.price : selectedProduct.price;
+  const displayStock = selectedVariant ? selectedVariant.stock : selectedProduct.stock;
+  const displayImg =
+    selectedVariant && selectedVariant.img ? selectedVariant.img : selectedProduct.img;
+
+  const chooseVariant = (variantId: number) => {
+    setSelectedVariantId(variantId);
+    setQuantity(1);
+  };
+
+  const handleAddToCart = () => {
+    if (unavailable) return;
+    const payload = selectedVariant
       ? {
-          label: `${selectedProduct.stock} in stock`,
+          ...selectedProduct,
+          price: selectedVariant.price,
+          stock: selectedVariant.stock,
+          img: selectedVariant.img || selectedProduct.img,
+          variantId: selectedVariant.id,
+          variantLabel: activeVariants.length > 1 ? selectedVariant.name : "",
+        }
+      : selectedProduct;
+    for (let i = 0; i < quantity; i++) dispatch(addToCart(payload));
+  };
+
+  const stockStatus = unavailable
+    ? { label: "Unavailable", color: "text-[#FF4500]" }
+    : displayStock > 10
+      ? {
+          label: `${displayStock} in stock`,
           color: "text-emerald-400",
         }
-      : selectedProduct.stock > 0
+      : displayStock > 0
         ? {
-            label: `Only ${selectedProduct.stock} left`,
+            label: `Only ${displayStock} left`,
             color: "text-amber-400",
           }
         : { label: "Out of stock", color: "text-[#FF4500]" };
@@ -80,7 +118,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
         >
           <div className="bg-[#13131C] border border-[#252535] rounded-2xl overflow-hidden flex items-center justify-center p-6">
             <img
-              src={selectedProduct.img}
+              src={displayImg}
               alt={selectedProduct.name}
               className="w-full max-h-96 object-contain"
             />
@@ -106,12 +144,55 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
               {selectedProduct.description}
             </p>
 
+            {activeVariants.length > 1 && (
+              <div data-test="variant-selector" className="space-y-2">
+                <p
+                  id="variant-options-label"
+                  className="font-body text-xs font-medium text-[#7A7A8C] uppercase tracking-wider"
+                >
+                  Options
+                </p>
+                <div
+                  role="group"
+                  aria-labelledby="variant-options-label"
+                  className="flex flex-wrap gap-2"
+                >
+                  {activeVariants.map((variant) => {
+                    const isSelected = selectedVariant?.id === variant.id;
+                    const isOutOfStock = variant.stock === 0;
+                    return (
+                      <button
+                        key={variant.id}
+                        data-test={`variant-option-${variant.id}`}
+                        type="button"
+                        aria-pressed={isSelected}
+                        aria-disabled={isOutOfStock}
+                        onClick={() => {
+                          if (!isOutOfStock) chooseVariant(variant.id);
+                        }}
+                        className={`px-4 py-2 rounded-lg border font-body text-sm transition-colors ${
+                          isSelected
+                            ? "border-[#FF4500] bg-[#FF4500]/10 text-[#F0EEFF]"
+                            : "border-[#252535] text-[#9B9BAD] hover:border-[#FF4500]/40"
+                        } ${isOutOfStock ? "cursor-not-allowed" : ""}`}
+                      >
+                        {variant.name}
+                        {isOutOfStock && (
+                          <span className="ml-2 text-[#FF4500] text-xs">out of stock</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="flex items-baseline gap-3">
               <span
                 data-test="product-price"
                 className="font-display font-bold text-[#FF4500] text-4xl"
               >
-                ${selectedProduct.price.toFixed(2)}
+                ${displayPrice.toFixed(2)}
               </span>
             </div>
 
@@ -122,7 +203,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
               {stockStatus.label}
             </p>
 
-            {selectedProduct.stock > 0 && (
+            {!unavailable && displayStock > 0 && (
               <div className="flex items-center gap-3">
                 <label htmlFor="quantity" className="text-[#7A7A8C] font-body text-sm">
                   Quantity
@@ -141,15 +222,19 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
                     type="number"
                     id="quantity"
                     min="1"
-                    max={selectedProduct.stock}
+                    max={displayStock}
                     value={quantity}
-                    onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                    onChange={(e) => {
+                      const parsed = parseInt(e.target.value, 10);
+                      const next = Number.isFinite(parsed) ? parsed : 1;
+                      setQuantity(Math.min(Math.max(1, next), selectedProduct.stock));
+                    }}
                     className="w-12 text-center bg-transparent text-[#F0EEFF] font-body text-sm focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   <button
                     data-test="qty-increment"
                     type="button"
-                    onClick={() => setQuantity((q) => Math.min(selectedProduct.stock, q + 1))}
+                    onClick={() => setQuantity((q) => Math.min(displayStock, q + 1))}
                     className="px-3 py-2 text-[#9B9BAD] hover:text-[#F0EEFF] hover:bg-[#1E1E2C] transition-colors font-body text-lg"
                   >
                     +
@@ -162,10 +247,10 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
               data-test="add-to-cart"
               whileTap={{ scale: 0.98 }}
               onClick={handleAddToCart}
-              disabled={selectedProduct.stock === 0}
+              disabled={unavailable || displayStock === 0}
               className="w-full bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-40 disabled:cursor-not-allowed text-white font-display font-bold text-sm tracking-widest uppercase py-4 rounded-xl transition-colors"
             >
-              {selectedProduct.stock > 0 ? "Add to Cart" : "Out of Stock"}
+              {unavailable ? "Unavailable" : displayStock > 0 ? "Add to Cart" : "Out of Stock"}
             </motion.button>
             <WishlistButton productId={selectedProduct.id} />
           </div>

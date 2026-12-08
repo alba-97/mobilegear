@@ -70,4 +70,30 @@ describe("Admin OrderDetail page", () => {
     expect(mockedService.updateStatus).toHaveBeenCalledWith(1, "shipped", "Left at door");
     expect(await screen.findByTestId("admin-order-saved")).toBeInTheDocument();
   });
+
+  it("flags a guest order with a badge and email", async () => {
+    mockedService.getAll.mockResolvedValue({
+      orders: [{ ...mockOrder, userId: null, guestEmail: "guest@example.com" }],
+      pagination: { total: 1, totalPages: 1, page: 1, limit: 10 },
+    });
+    renderWith();
+    await screen.findByTestId("admin-order-heading");
+
+    expect(screen.getByTestId("guest-badge")).toHaveTextContent("Guest");
+    expect(screen.getByTestId("guest-email")).toHaveTextContent("guest@example.com");
+  });
+
+  it("shows the variant label on items", async () => {
+    mockedService.getAll.mockResolvedValue({
+      orders: [
+        {
+          ...mockOrder,
+          items: [{ productId: 1, variantId: 8, variantLabel: "Blue", quantity: 1, price: 100 }],
+        },
+      ],
+      pagination: { total: 1, totalPages: 1, page: 1, limit: 10 },
+    });
+    renderWith();
+    expect(await screen.findByTestId("admin-order-item-variant")).toHaveTextContent("Blue");
+  });
 });

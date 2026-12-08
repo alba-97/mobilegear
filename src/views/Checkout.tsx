@@ -3,14 +3,23 @@
 import React, { useEffect, useState } from "react";
 import { useFormik } from "formik";
 import { useDispatch, useSelector } from "react-redux";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RootState, AppDispatch } from "../store";
-import { createPaymentIntent, setShippingAddress } from "../store/slices/checkoutSlice";
+import {
+  createPaymentIntent,
+  setShippingAddress,
+  setGuestEmail,
+} from "../store/slices/checkoutSlice";
 import CheckoutForm from "../components/CheckoutForm";
 import CouponForm from "../components/CouponForm";
 import { SHIPPING_METHODS } from "../lib/shipping";
 import { setShippingMethod } from "../store/slices/checkoutSlice";
-import { shippingAddressSchema } from "../utils/schemas/checkoutSchemas";
+import {
+  shippingAddressSchema,
+  guestCheckoutSchema,
+} from "../utils/schemas/checkoutSchemas";
+import { displayVariantLabel } from "../utils/variantLabel";
 
 const inputClass =
   "w-full bg-[#13131C] border border-[#252535] text-[#F0EEFF] rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#FF4500] focus:ring-1 focus:ring-[#FF4500] transition-colors placeholder-[#3A3A4A]";
@@ -22,9 +31,20 @@ const Checkout: React.FC = () => {
   const router = useRouter();
 
   const { items, totalPrice } = useSelector((state: RootState) => state.cart);
-  const { clientSecret, isLoading, error, shippingAddress, coupon, shippingMethod } = useSelector(
-    (state: RootState) => state.checkout,
-  );
+  const { user } = useSelector((state: RootState) => state.auth);
+  const {
+    clientSecret,
+    isLoading,
+    error,
+    shippingAddress,
+    coupon,
+    shippingMethod,
+    guestEmail = "",
+  } = useSelector((state: RootState) => state.checkout);
+  const guestEmailValid =
+    guestEmail.trim().length > 0 &&
+    guestEmail.trim().length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim());
   const shippingCost =
     coupon?.kind === "freeship"
       ? 0
@@ -44,6 +64,7 @@ const Checkout: React.FC = () => {
     }
     const cartItems = items.map((item) => ({
       productId: item.id,
+      variantId: item.variantId,
       quantity: item.quantity,
     }));
     dispatch(createPaymentIntent(cartItems));
@@ -51,17 +72,21 @@ const Checkout: React.FC = () => {
 
   const formik = useFormik({
     initialValues: {
+      email: guestEmail,
       street: "",
       city: "",
       state: "",
       zipCode: "",
       country: "",
     },
-    validationSchema: shippingAddressSchema,
+    validationSchema: user ? shippingAddressSchema : guestCheckoutSchema,
     onSubmit: (values) => {
-      dispatch(setShippingAddress(values));
+      const { email, ...address } = values;
+      if (!user) dispatch(setGuestEmail(email.trim().toLowerCase()));
+      dispatch(setShippingAddress(address));
     },
   });
+  const emailHasError = formik.touched.email && !!formik.errors.email;
 
   if (isLoading) {
     return (
@@ -73,8 +98,17 @@ const Checkout: React.FC = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#09090F]">
-        <p className="text-[#FF4500]">{error}</p>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#09090F] px-4">
+        <p data-test="checkout-error" role="alert" className="text-center text-[#FF4500]">
+          {error}
+        </p>
+        <Link
+          href="/cart"
+          data-test="back-to-cart"
+          className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-sm px-5 py-2.5 rounded-lg"
+        >
+          Back to cart
+        </Link>
       </div>
     );
   }
@@ -93,7 +127,41 @@ const Checkout: React.FC = () => {
           >
             Shipping Address
           </h2>
-          <form onSubmit={formik.handleSubmit} className="space-y-5">
+          <form onSubmit={formik.handleSubmit} className="space-y-5" noValidate>
+            {!user && (
+              <div>
+                <label htmlFor="email" className={labelClass}>
+                  Email address
+                </label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  data-test="guest-email-input"
+                  value={formik.values.email}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  aria-invalid={emailHasError}
+                  aria-describedby={emailHasError ? "guest-email-error" : undefined}
+                  aria-required="true"
+                  autoComplete="email"
+                  className={`${inputClass} ${
+                    emailHasError ? "border-red-500 focus:border-red-500 focus:ring-red-500" : ""
+                  }`}
+                  placeholder="you@example.com"
+                />
+                {emailHasError && (
+                  <p
+                    id="guest-email-error"
+                    data-test="guest-email-error"
+                    role="alert"
+                    className={errorClass}
+                  >
+                    {formik.errors.email}
+                  </p>
+                )}
+              </div>
+            )}
             <div>
               <label htmlFor="street" className={labelClass}>
                 Street address
@@ -255,7 +323,13 @@ const Checkout: React.FC = () => {
           </div>
         </div>
 
-        {mounted && clientSecret && (
+        {!user && mounted && !guestEmailValid && (
+          <p data-test="guest-email-hint" className="text-sm text-[#7A7A8C] font-body">
+            Enter a valid email address and save your address to continue to payment.
+          </p>
+        )}
+
+        {mounted && clientSecret && (user || (shippingAddress && guestEmailValid)) && (
           <div className="bg-[#13131C] rounded-2xl border border-[#252535] p-8">
             <h2 className="text-lg font-display font-bold text-[#F0EEFF] mb-6">Payment</h2>
             <CheckoutForm />
@@ -271,14 +345,27 @@ const Checkout: React.FC = () => {
           </h2>
           <CouponForm subtotal={totalPrice} />
           <div className="divide-y divide-[#252535]">
-            {items.map((item) => (
-              <div key={item.id} className="flex justify-between py-3 text-sm text-[#9B9BAD]">
-                <span data-test="product-name">
-                  {item.name} <span className="text-[#7A7A8C]">× {item.quantity}</span>
-                </span>
-                <span className="font-medium">${(item.price * item.quantity).toFixed(2)}</span>
-              </div>
-            ))}
+            {items.map((item) => {
+              const variantLabel = displayVariantLabel(item.variantLabel, item.variants?.length);
+              return (
+                <div
+                  key={`${item.id}:${item.variantId ?? 0}`}
+                  className="flex justify-between py-3 text-sm text-[#9B9BAD]"
+                >
+                  <span data-test="product-name">
+                    {item.name}
+                    {variantLabel ? (
+                      <span data-test="checkout-item-variant" className="text-[#9B9BAD]">
+                        {" "}
+                        — {variantLabel}
+                      </span>
+                    ) : null}{" "}
+                    <span className="text-[#7A7A8C]">× {item.quantity}</span>
+                  </span>
+                  <span className="font-medium">${(item.price * item.quantity).toFixed(2)}</span>
+                </div>
+              );
+            })}
           </div>
           {coupon && (
             <div className="flex justify-between pt-3 text-sm text-[#3DDC97] font-body">
