@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { findUserByEmail } from "@/lib/users";
-import { getDb } from "@/lib/db";
+import { findUserByEmail, updatePassword } from "@/lib/users";
 import { currentSession } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
@@ -20,14 +19,12 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
-  const row = findUserByEmail(session.email);
+  const row = await findUserByEmail(session.email);
   if (!row) return NextResponse.json({ message: "User not found" }, { status: 404 });
   const match = await bcrypt.compare(body.currentPassword, row.password);
   if (!match)
     return NextResponse.json({ message: "Current password is incorrect" }, { status: 401 });
   const hashed = await bcrypt.hash(body.newPassword, 10);
-  getDb()
-    .prepare("UPDATE users SET password = ?, updated_at = ? WHERE id = ?")
-    .run(hashed, new Date().toISOString(), session.id);
+  await updatePassword(session.id, hashed);
   return NextResponse.json({ ok: true });
 }

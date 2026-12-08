@@ -5,7 +5,7 @@ import { VariantError } from "@/lib/variants";
 
 export async function GET(request: NextRequest) {
   const query = parseProductQuery(request.nextUrl.searchParams);
-  return NextResponse.json(listProducts(query));
+  return NextResponse.json(await listProducts(query));
 }
 
 export async function POST(request: NextRequest) {
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Missing required fields" }, { status: 400 });
   }
   try {
-    const created = createProduct({
+    const created = await createProduct({
       name: body.name,
       description: body.description,
       price: Number(body.price),

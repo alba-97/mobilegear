@@ -22,7 +22,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
   const { id } = await params;
   const body = (await request.json().catch(() => null)) as Partial<CouponInput> | null;
   try {
-    const updated = updateCoupon(Number(id), body ?? {});
+    const updated = await updateCoupon(Number(id), body ?? {});
     if (!updated) return NextResponse.json({ message: "Coupon not found" }, { status: 404 });
     return NextResponse.json(updated);
   } catch (error) {
@@ -37,7 +37,7 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
   const denied = await requireAdmin();
   if (denied) return denied;
   const { id } = await params;
-  const ok = deleteCoupon(Number(id));
+  const ok = await deleteCoupon(Number(id));
   if (!ok) return NextResponse.json({ message: "Coupon not found" }, { status: 404 });
   return new NextResponse(null, { status: 204 });
 }

@@ -18,7 +18,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
   const { id: rawId } = await params;
   const id = parseId(rawId);
   if (id === null) return NextResponse.json({ message: "Invalid product ID" }, { status: 400 });
-  const product = getProduct(id);
+  const product = await getProduct(id);
   if (!product)
     return NextResponse.json({ message: `Product with id ${id} not found` }, { status: 404 });
   return NextResponse.json(product);
@@ -35,7 +35,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
   const id = parseId(rawId);
   if (id === null) return NextResponse.json({ message: "Invalid product ID" }, { status: 400 });
   try {
-    const updated = updateProduct(id, body ?? {});
+    const updated = await updateProduct(id, body ?? {});
     if (!updated)
       return NextResponse.json({ message: `Product with id ${rawId} not found` }, { status: 404 });
     return NextResponse.json(updated);
@@ -56,7 +56,7 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
   const { id: rawId } = await params;
   const id = parseId(rawId);
   if (id === null) return NextResponse.json({ message: "Invalid product ID" }, { status: 400 });
-  const result = deleteProduct(id);
+  const result = await deleteProduct(id);
   if (result === "missing")
     return NextResponse.json({ message: `Product with id ${rawId} not found` }, { status: 404 });
   if (result === "conflict") {

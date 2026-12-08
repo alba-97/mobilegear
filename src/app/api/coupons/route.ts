@@ -15,7 +15,7 @@ async function requireAdmin() {
 export async function GET() {
   const denied = await requireAdmin();
   if (denied) return denied;
-  return NextResponse.json({ coupons: listCoupons() });
+  return NextResponse.json({ coupons: await listCoupons() });
 }
 
 export async function POST(request: NextRequest) {
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as CouponInput | null;
   if (!body) return NextResponse.json({ message: "Invalid coupon" }, { status: 400 });
   try {
-    const created = createCoupon(body);
+    const created = await createCoupon(body);
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
     if (error instanceof ShopError) {

@@ -20,7 +20,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return NextResponse.json({ message: "Invalid status" }, { status: 400 });
   }
   try {
-    const updated = decideReturn(Number(id), status);
+    const updated = await decideReturn(Number(id), status);
     if (!updated) return NextResponse.json({ message: "Return not found" }, { status: 404 });
     return NextResponse.json(updated);
   } catch (error) {

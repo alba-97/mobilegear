@@ -6,7 +6,7 @@ import { currentSession } from "@/lib/auth";
 export async function GET() {
   const session = await currentSession();
   if (!session) return NextResponse.json({ message: "No token provided" }, { status: 401 });
-  return NextResponse.json({ addresses: listAddresses(session.id) });
+  return NextResponse.json({ addresses: await listAddresses(session.id) });
 }
 
 export async function POST(request: NextRequest) {
@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as AddressInput | null;
   if (!body) return NextResponse.json({ message: "Invalid address" }, { status: 400 });
   try {
-    const created = createAddress(session.id, {
+    const created = await createAddress(session.id, {
       label: body.label ?? "",
       street: body.street ?? "",
       city: body.city ?? "",

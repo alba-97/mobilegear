@@ -16,7 +16,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     reason?: string;
   } | null;
   try {
-    const created = requestReturn(Number(id), session.id, {
+    const created = await requestReturn(Number(id), session.id, {
       items: body?.items ?? [],
       reason: body?.reason ?? "",
     });

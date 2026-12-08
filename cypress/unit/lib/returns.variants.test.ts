@@ -1,21 +1,13 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import * as products from "@/lib/products";
+import * as variants from "@/lib/variants";
+import * as orders from "@/lib/orders";
+import * as returns from "@/lib/returns";
+import { closeDatabase, countDocs, insertDoc, resetDatabase, updateDoc } from "../../support/mongo";
 
-type DbModule = typeof import("@/lib/db");
-type ProductsModule = typeof import("@/lib/products");
-type VariantsModule = typeof import("@/lib/variants");
-type OrdersModule = typeof import("@/lib/orders");
-type ReturnsModule = typeof import("@/lib/returns");
+const TS = "2026-01-01T00:00:00.000Z";
 
-let dir: string;
-let dbModule: DbModule;
-let products: ProductsModule;
-let variants: VariantsModule;
-let orders: OrdersModule;
-let returns: ReturnsModule;
 let userId: number;
 
 const address = {
@@ -26,7 +18,7 @@ const address = {
   country: "US",
 };
 
-function buildProduct(name: string, price: number, stock: number) {
+async function buildProduct(name: string, price: number, stock: number) {
   return products.createProduct({
     name,
     description: `${name} desc`,
@@ -51,41 +43,31 @@ function orderPayload(
 }
 
 beforeEach(async () => {
-  vi.resetModules();
-  dir = mkdtempSync(join(tmpdir(), "mg-returns-variants-"));
-  process.env.MG_DB_PATH = join(dir, "test.db");
-  dbModule = await import("@/lib/db");
-  products = await import("@/lib/products");
-  variants = await import("@/lib/variants");
-  orders = await import("@/lib/orders");
-  returns = await import("@/lib/returns");
-  const db = dbModule.getDb();
-  const now = "2026-01-01T00:00:00.000Z";
-  userId = Number(
-    db
-      .prepare(
-        "INSERT INTO users (email, password, first_name, last_name, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run("user@test.com", "hash", "Test", "User", "user", now, now).lastInsertRowid,
-  );
+  await resetDatabase();
+  userId = await insertDoc("users", {
+    email: "user@test.com",
+    password: "hash",
+    first_name: "Test",
+    last_name: "User",
+    role: "user",
+    created_at: TS,
+    updated_at: TS,
+  });
 });
 
-afterEach(() => {
-  delete process.env.MG_DB_PATH;
-  rmSync(dir, { recursive: true, force: true });
-});
+afterAll(closeDatabase);
 
 describe("return restock by variant", () => {
-  it("refunds only the selected variant and recomputes the aggregate", () => {
-    const product = buildProduct("Phone", 100, 5);
-    const blue = variants.createVariant(product.id, {
+  it("refunds only the selected variant and recomputes the aggregate", async () => {
+    const product = await buildProduct("Phone", 100, 5);
+    const blue = await variants.createVariant(product.id, {
       name: "Blue",
       sku: "PHONE-BLUE",
       price: 149,
       stock: 4,
     });
     const defaultVariant = product.variants[0];
-    const order = orders.createOrder(
+    const order = await orders.createOrder(
       userId,
       orderPayload(
         [
@@ -95,11 +77,11 @@ describe("return restock by variant", () => {
         2 * 100 + 2 * 149,
       ),
     );
-    orders.updateOrderStatus(order.id, "delivered");
-    expect(variants.getVariant(blue.id)?.stock).toBe(2);
-    expect(products.getProduct(product.id)?.stock).toBe(5);
+    await orders.updateOrderStatus(order.id, "delivered");
+    expect((await variants.getVariant(blue.id))?.stock).toBe(2);
+    expect((await products.getProduct(product.id))?.stock).toBe(5);
 
-    const request = returns.requestReturn(order.id, userId, {
+    const request = await returns.requestReturn(order.id, userId, {
       items: [{ productId: product.id, variantId: blue.id, quantity: 1 }],
       reason: "The blue one has a dead pixel",
     });
@@ -111,29 +93,29 @@ describe("return restock by variant", () => {
       quantity: 1,
     });
 
-    returns.decideReturn(request.id, "approved");
-    returns.decideReturn(request.id, "refunded");
+    await returns.decideReturn(request.id, "approved");
+    await returns.decideReturn(request.id, "refunded");
 
-    expect(variants.getVariant(blue.id)?.stock).toBe(3);
-    expect(variants.getVariant(defaultVariant.id)?.stock).toBe(3);
-    expect(products.getProduct(product.id)?.stock).toBe(6);
+    expect((await variants.getVariant(blue.id))?.stock).toBe(3);
+    expect((await variants.getVariant(defaultVariant.id))?.stock).toBe(3);
+    expect((await products.getProduct(product.id))?.stock).toBe(6);
   });
 
-  it("tracks returned quantities per variant", () => {
-    const product = buildProduct("Phone", 100, 5);
-    const blue = variants.createVariant(product.id, {
+  it("tracks returned quantities per variant", async () => {
+    const product = await buildProduct("Phone", 100, 5);
+    const blue = await variants.createVariant(product.id, {
       name: "Blue",
       sku: "PHONE-BLUE",
       price: 149,
       stock: 4,
     });
-    const black = variants.createVariant(product.id, {
+    const black = await variants.createVariant(product.id, {
       name: "Black",
       sku: "PHONE-BLACK",
       price: 129,
       stock: 3,
     });
-    const order = orders.createOrder(
+    const order = await orders.createOrder(
       userId,
       orderPayload(
         [
@@ -143,21 +125,21 @@ describe("return restock by variant", () => {
         2 * 149 + 129,
       ),
     );
-    orders.updateOrderStatus(order.id, "delivered");
+    await orders.updateOrderStatus(order.id, "delivered");
 
-    returns.requestReturn(order.id, userId, {
+    await returns.requestReturn(order.id, userId, {
       items: [{ productId: product.id, variantId: blue.id, quantity: 1 }],
       reason: "Wrong colour delivered to me",
     });
 
-    expect(() =>
+    await expect(
       returns.requestReturn(order.id, userId, {
         items: [{ productId: product.id, variantId: blue.id, quantity: 2 }],
         reason: "Trying to return too many units",
       }),
-    ).toThrow(/Invalid quantity/);
+    ).rejects.toThrow(/Invalid quantity/);
 
-    expect(() =>
+    await expect(
       returns.requestReturn(order.id, userId, {
         items: [
           { productId: product.id, variantId: blue.id, quantity: 1 },
@@ -165,38 +147,90 @@ describe("return restock by variant", () => {
         ],
         reason: "Duplicate entries should be merged and rejected",
       }),
-    ).toThrow(/Invalid quantity/);
+    ).rejects.toThrow(/Invalid quantity/);
 
-    const blackReturn = returns.requestReturn(order.id, userId, {
+    const blackReturn = await returns.requestReturn(order.id, userId, {
       items: [{ productId: product.id, variantId: black.id, quantity: 1 }],
       reason: "The black one does not fit",
     });
     expect(blackReturn.items[0]).toMatchObject({ variantId: black.id, quantity: 1 });
   });
 
-  it("restocks the default variant for a legacy NULL order line", () => {
-    const product = buildProduct("Phone", 100, 5);
+  it("restocks the default variant for a legacy NULL order line", async () => {
+    const product = await buildProduct("Phone", 100, 5);
     const defaultVariant = product.variants[0];
-    const order = orders.createOrder(
+    const order = await orders.createOrder(
       userId,
       orderPayload([{ productId: product.id, variantId: defaultVariant.id, quantity: 1 }], 100),
     );
-    orders.updateOrderStatus(order.id, "delivered");
-    const db = dbModule.getDb();
-    db.prepare(
-      "UPDATE cart_items SET variant_id = NULL, variant_label = '' WHERE order_id = ?",
-    ).run(order.id);
+    await orders.updateOrderStatus(order.id, "delivered");
+    await updateDoc(
+      "cart_items",
+      { order_id: order.id },
+      { $set: { variant_id: null, variant_label: "" } },
+    );
 
-    const request = returns.requestReturn(order.id, userId, {
+    const request = await returns.requestReturn(order.id, userId, {
       items: [{ productId: product.id, quantity: 1 }],
       reason: "Legacy order return for this item",
     });
     expect(request.items[0].variantId).toBeUndefined();
 
-    returns.decideReturn(request.id, "approved");
-    returns.decideReturn(request.id, "refunded");
+    await returns.decideReturn(request.id, "approved");
+    await returns.decideReturn(request.id, "refunded");
 
-    expect(variants.getVariant(defaultVariant.id)?.stock).toBe(5);
-    expect(products.getProduct(product.id)?.stock).toBe(5);
+    expect((await variants.getVariant(defaultVariant.id))?.stock).toBe(5);
+    expect((await products.getProduct(product.id))?.stock).toBe(5);
+  });
+
+  it("is idempotent on a duplicate refund without a second restock", async () => {
+    const product = await buildProduct("Phone", 100, 5);
+    const defaultVariant = product.variants[0];
+    const order = await orders.createOrder(
+      userId,
+      orderPayload([{ productId: product.id, variantId: defaultVariant.id, quantity: 2 }], 200),
+    );
+    await orders.updateOrderStatus(order.id, "delivered");
+    const request = await returns.requestReturn(order.id, userId, {
+      items: [{ productId: product.id, variantId: defaultVariant.id, quantity: 1 }],
+      reason: "Refund me once please",
+    });
+    await returns.decideReturn(request.id, "approved");
+    const first = await returns.decideReturn(request.id, "refunded");
+    expect(first?.status).toBe("refunded");
+    const title = `Return #${request.id} refunded`;
+    expect(await countDocs("notifications", { title })).toBe(1);
+
+    const second = await returns.decideReturn(request.id, "refunded");
+
+    expect(second).toMatchObject({ id: request.id, status: "refunded" });
+    expect((await variants.getVariant(defaultVariant.id))?.stock).toBe(4);
+    expect((await products.getProduct(product.id))?.stock).toBe(4);
+    expect(await countDocs("notifications", { title })).toBe(1);
+  });
+
+  it("restocks once when two refunds race", async () => {
+    const product = await buildProduct("Phone", 100, 5);
+    const defaultVariant = product.variants[0];
+    const order = await orders.createOrder(
+      userId,
+      orderPayload([{ productId: product.id, variantId: defaultVariant.id, quantity: 2 }], 200),
+    );
+    await orders.updateOrderStatus(order.id, "delivered");
+    const request = await returns.requestReturn(order.id, userId, {
+      items: [{ productId: product.id, variantId: defaultVariant.id, quantity: 1 }],
+      reason: "Two refund clicks at once",
+    });
+    await returns.decideReturn(request.id, "approved");
+
+    const results = await Promise.all([
+      returns.decideReturn(request.id, "refunded"),
+      returns.decideReturn(request.id, "refunded"),
+    ]);
+
+    expect(results.map((entry) => entry?.status)).toEqual(["refunded", "refunded"]);
+    expect((await variants.getVariant(defaultVariant.id))?.stock).toBe(4);
+    expect((await products.getProduct(product.id))?.stock).toBe(4);
+    expect(await countDocs("notifications", { title: `Return #${request.id} refunded` })).toBe(1);
   });
 });

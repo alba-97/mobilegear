@@ -70,7 +70,7 @@ describe("POST /api/orders", () => {
 
   it("keeps the authenticated contract free of guest fields and tokens", async () => {
     mockedCurrentSession.mockResolvedValue({ id: 2, email: "user@example.com", role: "user" });
-    mockedCreateOrder.mockReturnValue(order({ id: 41, userId: 2 }));
+    mockedCreateOrder.mockResolvedValue(order({ id: 41, userId: 2 }));
 
     const response = await POST(postRequest({ ...payload, guestEmail: "ignored@example.com" }));
 
@@ -84,7 +84,7 @@ describe("POST /api/orders", () => {
 
   it("returns a guest order with its email and access token", async () => {
     mockedCurrentSession.mockResolvedValue(null);
-    mockedCreateOrder.mockReturnValue(
+    mockedCreateOrder.mockResolvedValue(
       order({ id: 42, userId: null, guestEmail: "guest@example.com" }),
     );
     mockedSignOrderAccess.mockResolvedValue("tok_42");
@@ -114,7 +114,7 @@ describe("GET /api/orders (admin)", () => {
   it("does not scope the admin list to the admin user, so guest rows appear", async () => {
     mockedCurrentSession.mockResolvedValue({ id: 1, email: "admin@example.com", role: "admin" });
     const guestOrder = order({ id: 6, userId: null, guestEmail: "guest@example.com" });
-    mockedListOrders.mockReturnValue({
+    mockedListOrders.mockResolvedValue({
       orders: [guestOrder],
       pagination: { total: 1, totalPages: 1, page: 1, limit: 10 },
     });

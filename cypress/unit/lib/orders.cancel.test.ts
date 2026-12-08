@@ -1,54 +1,65 @@
-// @vitest-environment node
-
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { DatabaseSync } from "node:sqlite";
-
-type OrdersModule = typeof import("@/lib/orders");
-type NotificationsModule = typeof import("@/lib/notifications");
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as orders from "@/lib/orders";
+import * as notifications from "@/lib/notifications";
+import {
+  closeDatabase,
+  countDocs,
+  findDoc,
+  insertDoc,
+  openSecondClient,
+  resetDatabase,
+  testDb,
+} from "../../support/mongo";
 
 const TS = "2026-01-15T12:00:00.000Z";
 
-let dir: string;
-let db: DatabaseSync;
-let orders: OrdersModule;
-let notifications: NotificationsModule;
-const extraConnections: DatabaseSync[] = [];
-
-function insertUser(email: string): number {
-  return Number(
-    db
-      .prepare(
-        "INSERT INTO users (email, password, first_name, last_name, role, created_at, updated_at) VALUES (?, 'pw', 'Test', 'User', 'user', ?, ?)",
-      )
-      .run(email, TS, TS).lastInsertRowid,
-  );
+async function insertUser(email: string): Promise<number> {
+  return insertDoc("users", {
+    email,
+    password: "pw",
+    first_name: "Test",
+    last_name: "User",
+    role: "user",
+    created_at: TS,
+    updated_at: TS,
+  });
 }
 
-function insertProduct(name: string, stock: number, price = 10): number {
-  const id = Number(
-    db
-      .prepare(
-        "INSERT INTO products (name, description, price, category, stock, img, created_at, updated_at) VALUES (?, 'desc', ?, 'gear', ?, '/img.jpg', ?, ?)",
-      )
-      .run(name, price, stock, TS, TS).lastInsertRowid,
-  );
-  db.prepare(
-    "INSERT INTO product_variants (product_id, name, sku, price, stock, img, active, created_at, updated_at) VALUES (?, 'Default', ?, ?, ?, '/img.jpg', 1, ?, ?)",
-  ).run(id, `P${id}-DEFAULT`, price, stock, TS, TS);
+async function insertProduct(name: string, stock: number, price = 10): Promise<number> {
+  const id = await insertDoc("products", {
+    name,
+    description: "desc",
+    price,
+    category: "gear",
+    stock,
+    img: "/img.jpg",
+    created_at: TS,
+    updated_at: TS,
+  });
+  await insertDoc("product_variants", {
+    product_id: id,
+    name: "Default",
+    sku: `P${id}-DEFAULT`,
+    price,
+    stock,
+    img: "/img.jpg",
+    active: true,
+    created_at: TS,
+    updated_at: TS,
+  });
   return id;
 }
 
-function insertAddress(): number {
-  return Number(
-    db
-      .prepare(
-        "INSERT INTO shipping_addresses (street, city, state, zip_code, country, created_at, updated_at) VALUES ('Main 1', 'Springfield', 'SP', '10001', 'US', ?, ?)",
-      )
-      .run(TS, TS).lastInsertRowid,
-  );
+async function insertAddress(): Promise<number> {
+  return insertDoc("shipping_addresses", {
+    street: "Main 1",
+    city: "Springfield",
+    state: "SP",
+    zip_code: "10001",
+    country: "US",
+    created_at: TS,
+    updated_at: TS,
+  });
 }
 
 interface SeedOrderOptions {
@@ -60,7 +71,7 @@ interface SeedOrderOptions {
   shippingCost?: number;
 }
 
-function insertOrder(
+async function insertOrder(
   userId: number,
   addressId: number,
   {
@@ -70,145 +81,137 @@ function insertOrder(
     couponCode = "",
     shippingCost = 0,
   }: SeedOrderOptions = {},
-): number {
-  return Number(
-    db
-      .prepare(
-        "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, shipping_method, shipping_cost, created_at, updated_at) VALUES (?, ?, ?, 'pi_test', ?, ?, ?, 'standard', ?, ?, ?)",
-      )
-      .run(userId, status, total, addressId, couponCode, discount, shippingCost, TS, TS)
-      .lastInsertRowid,
-  );
+): Promise<number> {
+  return insertDoc("orders", {
+    user_id: userId,
+    status,
+    total,
+    payment_intent_id: "pi_test",
+    shipping_address_id: addressId,
+    coupon_code: couponCode,
+    discount,
+    tracking_ref: "",
+    shipping_method: "standard",
+    shipping_cost: shippingCost,
+    guest_email: "",
+    created_at: TS,
+    updated_at: TS,
+  });
 }
 
-function insertItem(orderId: number, productId: number, quantity: number, price = 10): number {
-  return Number(
-    db
-      .prepare(
-        "INSERT INTO cart_items (order_id, product_id, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(orderId, productId, quantity, price, TS, TS).lastInsertRowid,
-  );
-}
-
-function insertReturn(orderId: number, userId: number, status: string): number {
-  return Number(
-    db
-      .prepare(
-        "INSERT INTO returns (order_id, user_id, status, reason, items, total_refund, created_at, updated_at) VALUES (?, ?, ?, 'Because', '[]', 0, ?, ?)",
-      )
-      .run(orderId, userId, status, TS, TS).lastInsertRowid,
-  );
-}
-
-function stockOf(productId: number): number {
-  const row = db.prepare("SELECT stock FROM products WHERE id = ?").get(productId) as unknown as {
-    stock: number;
-  };
-  return row.stock;
-}
-
-function orderStatus(orderId: number): string {
-  const row = db.prepare("SELECT status FROM orders WHERE id = ?").get(orderId) as unknown as {
-    status: string;
-  };
-  return row.status;
-}
-
-function countRows(sql: string, ...args: Array<number | string>): number {
-  const row = db.prepare(sql).get(...args) as unknown as { count: number };
-  return row.count;
-}
-
-function eventRows(orderId: number): Array<{ status: string; note: string }> {
-  return db
-    .prepare("SELECT status, note FROM order_events WHERE order_id = ? ORDER BY id ASC")
-    .all(orderId) as unknown as Array<{ status: string; note: string }>;
-}
-
-function cancellationNotifications(
+async function insertItem(
   orderId: number,
-): Array<{ title: string; body: string; link: string }> {
-  return db
-    .prepare(
-      "SELECT title, body, link FROM notifications WHERE kind = 'order_cancelled' AND title = ?",
-    )
-    .all(`Order #${orderId} cancelled`) as unknown as Array<{
-    title: string;
-    body: string;
-    link: string;
-  }>;
+  productId: number,
+  quantity: number,
+  price = 10,
+): Promise<number> {
+  return insertDoc("cart_items", {
+    order_id: orderId,
+    product_id: productId,
+    variant_id: null,
+    variant_label: "",
+    quantity,
+    price,
+    created_at: TS,
+    updated_at: TS,
+  });
 }
 
-function expectShopError(fn: () => unknown, status: number, message: string): void {
+async function insertReturn(orderId: number, userId: number, status: string): Promise<number> {
+  return insertDoc("returns", {
+    order_id: orderId,
+    user_id: userId,
+    status,
+    reason: "Because",
+    items: [],
+    total_refund: 0,
+    created_at: TS,
+    updated_at: TS,
+  });
+}
+
+async function stockOf(productId: number): Promise<number> {
+  const row = await findDoc<{ stock: number }>("products", { _id: productId });
+  return row!.stock;
+}
+
+async function orderStatus(orderId: number): Promise<string> {
+  const row = await findDoc<{ status: string }>("orders", { _id: orderId });
+  return row!.status;
+}
+
+async function eventRows(orderId: number): Promise<Array<{ status: string; note: string }>> {
+  const db = await testDb();
+  return db
+    .collection("order_events")
+    .find({ order_id: orderId })
+    .sort({ _id: 1 })
+    .project({ _id: 0, status: 1, note: 1 })
+    .toArray() as Promise<Array<{ status: string; note: string }>>;
+}
+
+async function cancellationNotifications(
+  orderId: number,
+): Promise<Array<{ title: string; body: string; link: string }>> {
+  const db = await testDb();
+  return db
+    .collection("notifications")
+    .find({ kind: "order_cancelled", title: `Order #${orderId} cancelled` })
+    .project({ _id: 0, title: 1, body: 1, link: 1 })
+    .toArray() as Promise<Array<{ title: string; body: string; link: string }>>;
+}
+
+async function expectShopError(
+  fn: () => Promise<unknown>,
+  status: number,
+  message: string,
+): Promise<void> {
   let thrown: unknown;
   try {
-    fn();
+    await fn();
   } catch (error) {
     thrown = error;
   }
   expect(thrown).toBeInstanceOf(orders.ShopError);
-  expect((thrown as InstanceType<OrdersModule["ShopError"]>).status).toBe(status);
+  expect((thrown as InstanceType<typeof orders.ShopError>).status).toBe(status);
   expect((thrown as Error).message).toBe(message);
 }
 
-beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "mobilegear-cancel-"));
-  process.env.MG_DB_PATH = join(dir, "test.db");
-  vi.resetModules();
-  const dbModule = await import("@/lib/db");
-  db = dbModule.getDb();
-  orders = await import("@/lib/orders");
-  notifications = await import("@/lib/notifications");
-});
-
-afterEach(() => {
-  for (const connection of extraConnections.splice(0)) {
-    try {
-      connection.close();
-    } catch {
-      // already closed
-    }
-  }
-  try {
-    db.close();
-  } catch {
-    // already closed
-  }
-  delete process.env.MG_DB_PATH;
-  rmSync(dir, { recursive: true, force: true });
-});
+beforeEach(resetDatabase);
+afterAll(closeDatabase);
 
 describe("cancelOrderForUser", () => {
-  it("cancels a pending order, restocks each line and keeps totals", () => {
-    const userId = insertUser("owner@test.com");
-    const otherId = insertUser("other@test.com");
+  it("cancels a pending order, restocks each line and keeps totals", async () => {
+    const userId = await insertUser("owner@test.com");
+    const otherId = await insertUser("other@test.com");
     expect(otherId).toBeGreaterThan(userId);
-    const addressId = insertAddress();
-    const productA = insertProduct("Case", 10, 12);
-    const productB = insertProduct("Cable", 10, 7);
-    const orderId = insertOrder(userId, addressId, {
+    const addressId = await insertAddress();
+    const productA = await insertProduct("Case", 10, 12);
+    const productB = await insertProduct("Cable", 10, 7);
+    const orderId = await insertOrder(userId, addressId, {
       total: 42.5,
       discount: 3.5,
       couponCode: "SAVE",
       shippingCost: 4,
     });
-    insertItem(orderId, productA, 1, 12);
-    insertItem(orderId, productB, 2, 7);
+    await insertItem(orderId, productA, 1, 12);
+    await insertItem(orderId, productB, 2, 7);
 
-    const cancelled = orders.cancelOrderForUser(orderId, userId);
+    const cancelled = await orders.cancelOrderForUser(orderId, userId);
 
     expect(cancelled.status).toBe("cancelled");
-    expect(stockOf(productA)).toBe(11);
-    expect(stockOf(productB)).toBe(12);
+    expect(await stockOf(productA)).toBe(11);
+    expect(await stockOf(productB)).toBe(12);
     expect(cancelled.total).toBe(42.5);
     expect(cancelled.discount).toBe(3.5);
     expect(cancelled.couponCode).toBe("SAVE");
     expect(cancelled.shippingCost).toBe(4);
     expect(cancelled.items).toHaveLength(2);
     expect(cancelled.items.map((item) => item.quantity)).toEqual([1, 2]);
-    expect(eventRows(orderId)).toEqual([{ status: "cancelled", note: "Cancelled by customer" }]);
-    expect(cancellationNotifications(orderId)).toEqual([
+    expect(await eventRows(orderId)).toEqual([
+      { status: "cancelled", note: "Cancelled by customer" },
+    ]);
+    expect(await cancellationNotifications(orderId)).toEqual([
       {
         title: `Order #${orderId} cancelled`,
         body: "You cancelled this order. Items are back in stock.",
@@ -217,180 +220,188 @@ describe("cancelOrderForUser", () => {
     ]);
   });
 
-  it("cancels a processing order", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId, { status: "processing" });
-    insertItem(orderId, productId, 3);
+  it("cancels a processing order", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId, { status: "processing" });
+    await insertItem(orderId, productId, 3);
 
-    const cancelled = orders.cancelOrderForUser(orderId, userId);
+    const cancelled = await orders.cancelOrderForUser(orderId, userId);
 
     expect(cancelled.status).toBe("cancelled");
-    expect(stockOf(productId)).toBe(13);
+    expect(await stockOf(productId)).toBe(13);
   });
 
-  it("is idempotent on a second cancel and writes nothing new", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId);
-    insertItem(orderId, productId, 2);
+  it("is idempotent on a second cancel and writes nothing new", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId);
+    await insertItem(orderId, productId, 2);
 
-    orders.cancelOrderForUser(orderId, userId);
-    const second = orders.cancelOrderForUser(orderId, userId);
+    await orders.cancelOrderForUser(orderId, userId);
+    const second = await orders.cancelOrderForUser(orderId, userId);
 
     expect(second.status).toBe("cancelled");
-    expect(stockOf(productId)).toBe(12);
-    expect(eventRows(orderId)).toHaveLength(1);
-    expect(cancellationNotifications(orderId)).toHaveLength(1);
+    expect(await stockOf(productId)).toBe(12);
+    expect(await eventRows(orderId)).toHaveLength(1);
+    expect(await cancellationNotifications(orderId)).toHaveLength(1);
   });
 
   it("does not double-restock when two requests race", async () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId);
-    insertItem(orderId, productId, 2);
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId);
+    await insertItem(orderId, productId, 2);
 
     const results = await Promise.all([
-      Promise.resolve().then(() => orders.cancelOrderForUser(orderId, userId)),
-      Promise.resolve().then(() => orders.cancelOrderForUser(orderId, userId)),
+      orders.cancelOrderForUser(orderId, userId),
+      orders.cancelOrderForUser(orderId, userId),
     ]);
 
     expect(results.map((order) => order.status)).toEqual(["cancelled", "cancelled"]);
-    expect(stockOf(productId)).toBe(12);
-    expect(eventRows(orderId)).toHaveLength(1);
-    expect(cancellationNotifications(orderId)).toHaveLength(1);
+    expect(await stockOf(productId)).toBe(12);
+    expect(await eventRows(orderId)).toHaveLength(1);
+    expect(await cancellationNotifications(orderId)).toHaveLength(1);
   });
 
-  it("does not double-restock from a second database connection", async () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId);
-    insertItem(orderId, productId, 2);
+  it("does not double-restock from a second service instance and client", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId);
+    await insertItem(orderId, productId, 2);
 
-    orders.cancelOrderForUser(orderId, userId);
+    await orders.cancelOrderForUser(orderId, userId);
 
     vi.resetModules();
-    const secondDbModule = await import("@/lib/db");
-    const secondDb = secondDbModule.getDb();
-    extraConnections.push(secondDb);
     const secondOrders = await import("@/lib/orders");
-
-    const second = secondOrders.cancelOrderForUser(orderId, userId);
+    const second = await secondOrders.cancelOrderForUser(orderId, userId);
 
     expect(second.status).toBe("cancelled");
-    expect(stockOf(productId)).toBe(12);
-    expect(
-      (
-        secondDb
-          .prepare("SELECT COUNT(*) AS count FROM order_events WHERE order_id = ?")
-          .get(orderId) as unknown as { count: number }
-      ).count,
-    ).toBe(1);
+    expect(await stockOf(productId)).toBe(12);
+
+    const client = await openSecondClient();
+    try {
+      const db = client.db(process.env.MONGODB_DB);
+      expect(await db.collection("order_events").countDocuments({ order_id: orderId })).toBe(1);
+      expect(
+        await db
+          .collection("notifications")
+          .countDocuments({ kind: "order_cancelled", title: `Order #${orderId} cancelled` }),
+      ).toBe(1);
+    } finally {
+      await client.close();
+    }
   });
 
-  it("restores the sum when the same product appears on two lines", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId);
-    insertItem(orderId, productId, 2);
-    insertItem(orderId, productId, 1);
+  it("restores the sum when the same product appears on two lines", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId);
+    await insertItem(orderId, productId, 2);
+    await insertItem(orderId, productId, 1);
 
-    orders.cancelOrderForUser(orderId, userId);
+    await orders.cancelOrderForUser(orderId, userId);
 
-    expect(stockOf(productId)).toBe(13);
+    expect(await stockOf(productId)).toBe(13);
   });
 
-  it("rejects shipped and delivered orders without writes", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
+  it("rejects shipped and delivered orders without writes", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
 
     for (const status of ["shipped", "delivered", "completed"]) {
-      const orderId = insertOrder(userId, addressId, { status });
-      insertItem(orderId, productId, 1);
+      const orderId = await insertOrder(userId, addressId, { status });
+      await insertItem(orderId, productId, 1);
 
-      expectShopError(
+      await expectShopError(
         () => orders.cancelOrderForUser(orderId, userId),
         409,
         "Order can no longer be cancelled",
       );
-      expect(orderStatus(orderId)).toBe(status);
-      expect(stockOf(productId)).toBe(10);
-      expect(eventRows(orderId)).toHaveLength(0);
+      expect(await orderStatus(orderId)).toBe(status);
+      expect(await stockOf(productId)).toBe(10);
+      expect(await eventRows(orderId)).toHaveLength(0);
     }
   });
 
-  it("returns the same 404 for a non-owner and a missing order without writes", () => {
-    const userId = insertUser("owner@test.com");
-    const otherId = insertUser("other@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId);
-    insertItem(orderId, productId, 1);
+  it("returns the same 404 for a non-owner and a missing order without writes", async () => {
+    const userId = await insertUser("owner@test.com");
+    const otherId = await insertUser("other@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId);
+    await insertItem(orderId, productId, 1);
 
-    expectShopError(() => orders.cancelOrderForUser(orderId, otherId), 404, "Order not found");
-    expectShopError(() => orders.cancelOrderForUser(99999, userId), 404, "Order not found");
-    expect(orderStatus(orderId)).toBe("pending");
-    expect(stockOf(productId)).toBe(10);
-    expect(eventRows(orderId)).toHaveLength(0);
-    expect(countRows("SELECT COUNT(*) AS count FROM notifications")).toBe(0);
+    await expectShopError(
+      () => orders.cancelOrderForUser(orderId, otherId),
+      404,
+      "Order not found",
+    );
+    await expectShopError(() => orders.cancelOrderForUser(99999, userId), 404, "Order not found");
+    expect(await orderStatus(orderId)).toBe("pending");
+    expect(await stockOf(productId)).toBe(10);
+    expect(await eventRows(orderId)).toHaveLength(0);
+    expect(await countDocs("notifications")).toBe(0);
   });
 
-  it("blocks while a return is requested or approved", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
+  it("blocks while a return is requested or approved", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
 
     for (const status of ["requested", "approved"]) {
-      const orderId = insertOrder(userId, addressId);
-      insertItem(orderId, productId, 1);
-      insertReturn(orderId, userId, status);
+      const orderId = await insertOrder(userId, addressId);
+      await insertItem(orderId, productId, 1);
+      await insertReturn(orderId, userId, status);
 
-      expectShopError(
+      await expectShopError(
         () => orders.cancelOrderForUser(orderId, userId),
         409,
         "A return is in progress for this order",
       );
-      expect(orderStatus(orderId)).toBe("pending");
-      expect(stockOf(productId)).toBe(10);
-      expect(eventRows(orderId)).toHaveLength(0);
+      expect(await orderStatus(orderId)).toBe("pending");
+      expect(await stockOf(productId)).toBe(10);
+      expect(await eventRows(orderId)).toHaveLength(0);
     }
   });
 
-  it("does not block on a rejected or refunded return", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const rejectedOrder = insertOrder(userId, addressId);
-    insertItem(rejectedOrder, productId, 1);
-    insertReturn(rejectedOrder, userId, "rejected");
+  it("does not block on a rejected or refunded return", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const rejectedOrder = await insertOrder(userId, addressId);
+    await insertItem(rejectedOrder, productId, 1);
+    await insertReturn(rejectedOrder, userId, "rejected");
 
-    const cancelled = orders.cancelOrderForUser(rejectedOrder, userId);
+    const cancelled = await orders.cancelOrderForUser(rejectedOrder, userId);
 
     expect(cancelled.status).toBe("cancelled");
-    expect(stockOf(productId)).toBe(11);
+    expect(await stockOf(productId)).toBe(11);
   });
 });
 
 describe("cancelOrderAsAdmin", () => {
-  it("restocks and uses the trimmed admin note", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId, { status: "processing" });
-    insertItem(orderId, productId, 4);
+  it("restocks and uses the trimmed admin note", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId, { status: "processing" });
+    await insertItem(orderId, productId, 4);
 
-    const cancelled = orders.cancelOrderAsAdmin(orderId, "  Damaged in warehouse  ");
+    const cancelled = await orders.cancelOrderAsAdmin(orderId, "  Damaged in warehouse  ");
 
     expect(cancelled.status).toBe("cancelled");
-    expect(stockOf(productId)).toBe(14);
-    expect(eventRows(orderId)).toEqual([{ status: "cancelled", note: "Damaged in warehouse" }]);
-    expect(cancellationNotifications(orderId)).toEqual([
+    expect(await stockOf(productId)).toBe(14);
+    expect(await eventRows(orderId)).toEqual([
+      { status: "cancelled", note: "Damaged in warehouse" },
+    ]);
+    expect(await cancellationNotifications(orderId)).toEqual([
       {
         title: `Order #${orderId} cancelled`,
         body: "Damaged in warehouse",
@@ -399,135 +410,132 @@ describe("cancelOrderAsAdmin", () => {
     ]);
   });
 
-  it("falls back to store wording for an empty note", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId);
-    insertItem(orderId, productId, 1);
+  it("falls back to store wording for an empty note", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId);
+    await insertItem(orderId, productId, 1);
 
-    orders.cancelOrderAsAdmin(orderId, "   ");
+    await orders.cancelOrderAsAdmin(orderId, "   ");
 
-    expect(eventRows(orderId)).toEqual([{ status: "cancelled", note: "Cancelled by store" }]);
-    expect(cancellationNotifications(orderId)[0].body).toBe("Cancelled by the store.");
+    expect(await eventRows(orderId)).toEqual([{ status: "cancelled", note: "Cancelled by store" }]);
+    expect((await cancellationNotifications(orderId))[0].body).toBe("Cancelled by the store.");
   });
 
-  it("caps the admin note at 500 characters", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId);
-    insertItem(orderId, productId, 1);
+  it("caps the admin note at 500 characters", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId);
+    await insertItem(orderId, productId, 1);
 
-    orders.cancelOrderAsAdmin(orderId, "x".repeat(600));
+    await orders.cancelOrderAsAdmin(orderId, "x".repeat(600));
 
-    expect(eventRows(orderId)[0].note).toHaveLength(500);
+    expect((await eventRows(orderId))[0].note).toHaveLength(500);
   });
 });
 
 describe("notifyOrderCancelled", () => {
-  it("does not insert a notification for a missing owner", () => {
-    const result = notifications.notifyOrderCancelled(null, 7, "body");
-    const undefinedResult = notifications.notifyOrderCancelled(undefined, 7, "body");
-    const zeroResult = notifications.notifyOrderCancelled(0, 7, "body");
+  it("does not insert a notification for a missing owner", async () => {
+    const result = await notifications.notifyOrderCancelled(null, 7, "body");
+    const undefinedResult = await notifications.notifyOrderCancelled(undefined, 7, "body");
+    const zeroResult = await notifications.notifyOrderCancelled(0, 7, "body");
 
     expect(result).toBeNull();
     expect(undefinedResult).toBeNull();
     expect(zeroResult).toBeNull();
-    expect(countRows("SELECT COUNT(*) AS count FROM notifications")).toBe(0);
+    expect(await countDocs("notifications")).toBe(0);
   });
 });
 
 describe("updateOrderStatus", () => {
-  it("delegates cancellation to the restock core", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId, { status: "pending" });
-    insertItem(orderId, productId, 2);
+  it("delegates cancellation to the restock core", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId, { status: "pending" });
+    await insertItem(orderId, productId, 2);
 
-    const updated = orders.updateOrderStatus(orderId, "cancelled", "Admin cancelled");
+    const updated = await orders.updateOrderStatus(orderId, "cancelled", "Admin cancelled");
 
     expect(updated?.status).toBe("cancelled");
-    expect(stockOf(productId)).toBe(12);
-    expect(eventRows(orderId)).toEqual([{ status: "cancelled", note: "Admin cancelled" }]);
-    expect(cancellationNotifications(orderId)[0].body).toBe("Admin cancelled");
+    expect(await stockOf(productId)).toBe(12);
+    expect(await eventRows(orderId)).toEqual([{ status: "cancelled", note: "Admin cancelled" }]);
+    expect((await cancellationNotifications(orderId))[0].body).toBe("Admin cancelled");
   });
 
-  it("allows shipped to delivered and writes the notification", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const orderId = insertOrder(userId, addressId, { status: "shipped" });
+  it("allows shipped to delivered and writes the notification", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const orderId = await insertOrder(userId, addressId, { status: "shipped" });
 
-    const updated = orders.updateOrderStatus(orderId, "delivered");
+    const updated = await orders.updateOrderStatus(orderId, "delivered");
 
     expect(updated?.status).toBe("delivered");
-    expect(eventRows(orderId)).toEqual([{ status: "delivered", note: "" }]);
+    expect(await eventRows(orderId)).toEqual([{ status: "delivered", note: "" }]);
     expect(
-      countRows(
-        "SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND kind = 'order_delivered'",
-        userId,
-      ),
+      await countDocs("notifications", { user_id: userId, kind: "order_delivered" }),
     ).toBe(1);
   });
 
-  it("rejects forbidden transitions", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const delivered = insertOrder(userId, addressId, { status: "delivered" });
-    const cancelled = insertOrder(userId, addressId, { status: "cancelled" });
+  it("rejects forbidden transitions", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const delivered = await insertOrder(userId, addressId, { status: "delivered" });
+    const cancelled = await insertOrder(userId, addressId, { status: "cancelled" });
 
-    expectShopError(
+    await expectShopError(
       () => orders.updateOrderStatus(delivered, "pending"),
       409,
       "Cannot move order from delivered to pending",
     );
-    expectShopError(
+    await expectShopError(
       () => orders.updateOrderStatus(delivered, "cancelled"),
       409,
       "Cannot move order from delivered to cancelled",
     );
-    expectShopError(
+    await expectShopError(
       () => orders.updateOrderStatus(cancelled, "shipped"),
       409,
       "Cannot move order from cancelled to shipped",
     );
   });
 
-  it("rejects unknown statuses with 400", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const orderId = insertOrder(userId, addressId);
+  it("rejects unknown statuses with 400", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const orderId = await insertOrder(userId, addressId);
 
-    expectShopError(
+    await expectShopError(
       () => orders.updateOrderStatus(orderId, "teleported"),
       400,
       "Unknown order status: teleported",
     );
   });
 
-  it("treats the current status as a side-effect free no-op", () => {
-    const userId = insertUser("owner@test.com");
-    const addressId = insertAddress();
-    const productId = insertProduct("Case", 10);
-    const orderId = insertOrder(userId, addressId, { status: "pending" });
-    insertItem(orderId, productId, 1);
+  it("treats the current status as a side-effect free no-op", async () => {
+    const userId = await insertUser("owner@test.com");
+    const addressId = await insertAddress();
+    const productId = await insertProduct("Case", 10);
+    const orderId = await insertOrder(userId, addressId, { status: "pending" });
+    await insertItem(orderId, productId, 1);
 
-    const updated = orders.updateOrderStatus(orderId, "pending");
+    const updated = await orders.updateOrderStatus(orderId, "pending");
 
     expect(updated?.status).toBe("pending");
-    expect(eventRows(orderId)).toHaveLength(0);
-    expect(stockOf(productId)).toBe(10);
-    expect(countRows("SELECT COUNT(*) AS count FROM notifications")).toBe(0);
+    expect(await eventRows(orderId)).toHaveLength(0);
+    expect(await stockOf(productId)).toBe(10);
+    expect(await countDocs("notifications")).toBe(0);
   });
 });
 
 describe("createOrder", () => {
-  it("creates new orders as pending with a pending event", () => {
-    const userId = insertUser("owner@test.com");
-    const productId = insertProduct("Case", 10, 15);
+  it("creates new orders as pending with a pending event", async () => {
+    const userId = await insertUser("owner@test.com");
+    const productId = await insertProduct("Case", 10, 15);
 
-    const created = orders.createOrder({ userId }, {
+    const created = await orders.createOrder({ userId }, {
       items: [{ productId, quantity: 2 }],
       totalAmount: 30,
       paymentIntentId: "pi_new",
@@ -543,7 +551,7 @@ describe("createOrder", () => {
 
     expect(created.status).toBe("pending");
     expect(created.events.map((event) => event.status)).toEqual(["pending"]);
-    expect(stockOf(productId)).toBe(8);
-    expect(orderStatus(created.id)).toBe("pending");
+    expect(await stockOf(productId)).toBe(8);
+    expect(await orderStatus(created.id)).toBe("pending");
   });
 });

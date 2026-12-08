@@ -14,7 +14,7 @@ describe("POST /api/coupons/validate", () => {
   });
 
   it("quotes a coupon without a session so guests can use a visible coupon field", async () => {
-    mockedQuoteDiscount.mockReturnValue({ code: "WELCOME10", kind: "percent", discount: 10 });
+    mockedQuoteDiscount.mockResolvedValue({ code: "WELCOME10", kind: "percent", discount: 10 });
 
     const request = new NextRequest("http://localhost/api/coupons/validate", {
       method: "POST",

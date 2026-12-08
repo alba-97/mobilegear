@@ -1,19 +1,9 @@
 // @vitest-environment node
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-type DbModule = typeof import("@/lib/db");
-type OrdersModule = typeof import("@/lib/orders");
-
-let dir: string;
-let dbModule: DbModule;
-let ordersModule: OrdersModule;
-let userId: number;
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import * as orders from "@/lib/orders";
+import { closeDatabase, countDocs, findDoc, insertDoc, resetDatabase } from "../../support/mongo";
 
 const stamp = "2026-01-01T00:00:00.000Z";
-
 const address = {
   street: "1 Main St",
   city: "Springfield",
@@ -22,27 +12,45 @@ const address = {
   country: "USA",
 };
 
-function makeProduct(price: number, stock: number): number {
-  const db = dbModule.getDb();
-  const id = Number(
-    db
-      .prepare(
-        "INSERT INTO products (name, description, price, category, stock, img, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        `Product ${price}-${stock}`,
-        "Test product",
-        price,
-        "cases",
-        stock,
-        "/p.jpg",
-        stamp,
-        stamp,
-      ).lastInsertRowid,
-  );
-  db.prepare(
-    "INSERT INTO product_variants (product_id, name, sku, price, stock, img, active, created_at, updated_at) VALUES (?, 'Default', ?, ?, ?, '/p.jpg', 1, ?, ?)",
-  ).run(id, `P${id}-DEFAULT`, price, stock, stamp, stamp);
+let userId = 0;
+
+beforeEach(async () => {
+  await resetDatabase();
+  userId = await insertDoc("users", {
+    email: "buyer@example.com",
+    password: "hash",
+    first_name: "Buyer",
+    last_name: "One",
+    role: "user",
+    created_at: stamp,
+    updated_at: stamp,
+  });
+});
+
+afterAll(closeDatabase);
+
+async function makeProduct(price: number, stock: number): Promise<number> {
+  const id = await insertDoc("products", {
+    name: `Product ${price}-${stock}`,
+    description: "Test product",
+    price,
+    category: "cases",
+    stock,
+    img: "/p.jpg",
+    created_at: stamp,
+    updated_at: stamp,
+  });
+  await insertDoc("product_variants", {
+    product_id: id,
+    name: "Default",
+    sku: `P${id}-DEFAULT`,
+    price,
+    stock,
+    img: "/p.jpg",
+    active: true,
+    created_at: stamp,
+    updated_at: stamp,
+  });
   return id;
 }
 
@@ -55,40 +63,24 @@ function input(productId: number, quantity: number, totalAmount: number) {
   };
 }
 
-function expectShopError(fn: () => unknown, status: number, message: string): void {
+async function expectShopError(
+  fn: () => Promise<unknown>,
+  status: number,
+  message: string,
+): Promise<void> {
+  let thrown: unknown;
   try {
-    fn();
-    throw new Error("Expected ShopError to be thrown");
+    await fn();
   } catch (error) {
-    expect(error).toMatchObject({ status, message });
+    thrown = error;
   }
+  expect(thrown).toMatchObject({ status, message });
 }
 
-beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), "mg-guest-orders-"));
-  process.env.MG_DB_PATH = join(dir, "guest.db");
-  vi.resetModules();
-  dbModule = await import("@/lib/db");
-  ordersModule = await import("@/lib/orders");
-  const db = dbModule.getDb();
-  userId = Number(
-    db
-      .prepare(
-        "INSERT INTO users (email, password, first_name, last_name, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run("buyer@example.com", "hash", "Buyer", "One", "user", stamp, stamp).lastInsertRowid,
-  );
-});
-
-afterAll(() => {
-  delete process.env.MG_DB_PATH;
-  if (dir) rmSync(dir, { recursive: true, force: true });
-});
-
 describe("createOrder guest buyer", () => {
-  it("creates a guest order with a normalized email and decremented stock", () => {
-    const productId = makeProduct(19.99, 20);
-    const order = ordersModule.createOrder(
+  it("creates a guest order with a normalized email and decremented stock", async () => {
+    const productId = await makeProduct(19.99, 20);
+    const order = await orders.createOrder(
       { userId: null, guestEmail: "  Guest@Example.COM " },
       input(productId, 2, 39.98),
     );
@@ -97,41 +89,37 @@ describe("createOrder guest buyer", () => {
     expect(order.guestEmail).toBe("guest@example.com");
     expect(order.total).toBeCloseTo(39.98, 2);
 
-    const row = dbModule
-      .getDb()
-      .prepare("SELECT user_id, guest_email, total FROM orders WHERE id = ?")
-      .get(order.id) as { user_id: number | null; guest_email: string; total: number };
-    expect(row.user_id).toBeNull();
-    expect(row.guest_email).toBe("guest@example.com");
-    expect(row.total).toBeCloseTo(39.98, 2);
+    const row = await findDoc<{ user_id: number | null; guest_email: string; total: number }>(
+      "orders",
+      { _id: order.id },
+    );
+    expect(row!.user_id).toBeNull();
+    expect(row!.guest_email).toBe("guest@example.com");
+    expect(row!.total).toBeCloseTo(39.98, 2);
 
-    const product = dbModule
-      .getDb()
-      .prepare("SELECT stock FROM products WHERE id = ?")
-      .get(productId) as { stock: number };
-    expect(product.stock).toBe(18);
+    const product = await findDoc<{ stock: number }>("products", { _id: productId });
+    expect(product!.stock).toBe(18);
   });
 
-  it("creates an authenticated order without a guest email", () => {
-    const productId = makeProduct(10, 20);
-    const order = ordersModule.createOrder({ userId }, input(productId, 1, 10));
+  it("creates an authenticated order without a guest email", async () => {
+    const productId = await makeProduct(10, 20);
+    const order = await orders.createOrder({ userId }, input(productId, 1, 10));
 
     expect(order.userId).toBe(userId);
     expect("guestEmail" in order).toBe(false);
 
-    const row = dbModule
-      .getDb()
-      .prepare("SELECT user_id, guest_email FROM orders WHERE id = ?")
-      .get(order.id) as { user_id: number | null; guest_email: string };
-    expect(row.user_id).toBe(userId);
-    expect(row.guest_email).toBe("");
+    const row = await findDoc<{ user_id: number | null; guest_email: string }>("orders", {
+      _id: order.id,
+    });
+    expect(row!.user_id).toBe(userId);
+    expect(row!.guest_email).toBe("");
   });
 
-  it("rejects an invalid guest email", () => {
-    const productId = makeProduct(10, 20);
-    expectShopError(
+  it("rejects an invalid guest email", async () => {
+    const productId = await makeProduct(10, 20);
+    await expectShopError(
       () =>
-        ordersModule.createOrder(
+        orders.createOrder(
           { userId: null, guestEmail: "not-an-email" },
           input(productId, 1, 10),
         ),
@@ -140,38 +128,38 @@ describe("createOrder guest buyer", () => {
     );
   });
 
-  it("rejects a missing guest email", () => {
-    const productId = makeProduct(10, 20);
-    expectShopError(
-      () => ordersModule.createOrder({ userId: null, guestEmail: "  " }, input(productId, 1, 10)),
+  it("rejects a missing guest email", async () => {
+    const productId = await makeProduct(10, 20);
+    await expectShopError(
+      () => orders.createOrder({ userId: null, guestEmail: "  " }, input(productId, 1, 10)),
       400,
       "A valid email address is required for guest checkout",
     );
   });
 
-  it("rejects an incomplete shipping address for any buyer", () => {
-    const productId = makeProduct(10, 20);
+  it("rejects an incomplete shipping address for any buyer", async () => {
+    const productId = await makeProduct(10, 20);
     const guestInput = {
       ...input(productId, 1, 10),
       shippingAddress: { ...address, city: "  " },
     };
-    expectShopError(
-      () => ordersModule.createOrder({ userId: null, guestEmail: "guest@example.com" }, guestInput),
+    await expectShopError(
+      () => orders.createOrder({ userId: null, guestEmail: "guest@example.com" }, guestInput),
       400,
       "A complete shipping address is required",
     );
-    expectShopError(
-      () => ordersModule.createOrder({ userId }, guestInput),
+    await expectShopError(
+      () => orders.createOrder({ userId }, guestInput),
       400,
       "A complete shipping address is required",
     );
   });
 
-  it("rejects a client total that does not match the computed total", () => {
-    const productId = makeProduct(10, 20);
-    expectShopError(
+  it("rejects a client total that does not match the computed total", async () => {
+    const productId = await makeProduct(10, 20);
+    await expectShopError(
       () =>
-        ordersModule.createOrder(
+        orders.createOrder(
           { userId: null, guestEmail: "guest@example.com" },
           input(productId, 1, 1),
         ),
@@ -180,11 +168,11 @@ describe("createOrder guest buyer", () => {
     );
   });
 
-  it("rejects a quantity above available stock", () => {
-    const productId = makeProduct(10, 1);
-    expectShopError(
+  it("rejects a quantity above available stock", async () => {
+    const productId = await makeProduct(10, 1);
+    await expectShopError(
       () =>
-        ordersModule.createOrder(
+        orders.createOrder(
           { userId: null, guestEmail: "guest@example.com" },
           input(productId, 2, 20),
         ),
@@ -193,64 +181,50 @@ describe("createOrder guest buyer", () => {
     );
   });
 
-  it("writes no notification row for a guest order", () => {
-    const productId = makeProduct(10, 20);
-    const before = dbModule
-      .getDb()
-      .prepare("SELECT COUNT(*) AS count FROM notifications")
-      .get() as {
-      count: number;
-    };
-    ordersModule.createOrder(
+  it("writes no notification row for a guest order", async () => {
+    const productId = await makeProduct(10, 20);
+    const before = await countDocs("notifications");
+    await orders.createOrder(
       { userId: null, guestEmail: "guest@example.com" },
       input(productId, 1, 10),
     );
-    const after = dbModule.getDb().prepare("SELECT COUNT(*) AS count FROM notifications").get() as {
-      count: number;
-    };
-    expect(after.count).toBe(before.count);
+    const after = await countDocs("notifications");
+    expect(after).toBe(before);
   });
 
-  it("lists guest orders for admin queries but not user-scoped ones", () => {
-    const productId = makeProduct(10, 20);
-    const created = ordersModule.createOrder(
+  it("lists guest orders for admin queries but not user-scoped ones", async () => {
+    const productId = await makeProduct(10, 20);
+    const created = await orders.createOrder(
       { userId: null, guestEmail: "guest@example.com" },
       input(productId, 1, 10),
     );
 
-    const adminList = ordersModule.listOrders({});
+    const adminList = await orders.listOrders({});
     expect(adminList.orders.some((order) => order.id === created.id)).toBe(true);
     expect(adminList.orders.find((order) => order.id === created.id)?.guestEmail).toBe(
       "guest@example.com",
     );
 
-    const userList = ordersModule.listOrders({ userId });
+    const userList = await orders.listOrders({ userId });
     expect(userList.orders.some((order) => order.id === created.id)).toBe(false);
   });
 
-  it("updates guest order status without a notification and without crashing", () => {
-    const productId = makeProduct(10, 20);
-    const created = ordersModule.createOrder(
+  it("updates guest order status without a notification and without crashing", async () => {
+    const productId = await makeProduct(10, 20);
+    const created = await orders.createOrder(
       { userId: null, guestEmail: "guest@example.com" },
       input(productId, 1, 10),
     );
-    const before = dbModule
-      .getDb()
-      .prepare("SELECT COUNT(*) AS count FROM notifications")
-      .get() as {
-      count: number;
-    };
+    const before = await countDocs("notifications");
 
-    const updated = ordersModule.updateOrderStatus(created.id, "shipped", "Left warehouse");
+    const updated = await orders.updateOrderStatus(created.id, "shipped", "Left warehouse");
 
     expect(updated?.status).toBe("shipped");
     expect(updated?.trackingRef).toBeTruthy();
-    expect(ordersModule.listOrderEvents(created.id).map((event) => event.status)).toContain(
+    expect((await orders.listOrderEvents(created.id)).map((event) => event.status)).toContain(
       "shipped",
     );
-    const after = dbModule.getDb().prepare("SELECT COUNT(*) AS count FROM notifications").get() as {
-      count: number;
-    };
-    expect(after.count).toBe(before.count);
+    const after = await countDocs("notifications");
+    expect(after).toBe(before);
   });
 });

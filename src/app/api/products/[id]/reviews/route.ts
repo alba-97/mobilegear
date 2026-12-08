@@ -13,7 +13,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
   if (!Number.isInteger(productId) || productId <= 0) {
     return NextResponse.json({ message: "Invalid product ID" }, { status: 400 });
   }
-  return NextResponse.json(listReviews(productId));
+  return NextResponse.json(await listReviews(productId));
 }
 
 export async function POST(request: NextRequest, { params }: Params) {
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     body?: string;
   } | null;
   try {
-    const review = createReview(Number(id), session.id, {
+    const review = await createReview(Number(id), session.id, {
       rating: Number(body?.rating),
       title: body?.title ?? "",
       body: body?.body ?? "",
