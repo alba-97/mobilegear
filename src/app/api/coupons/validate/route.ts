@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
   } | null;
   if (!body?.code) return NextResponse.json({ message: "Code is required" }, { status: 400 });
   try {
-    const quote = quoteDiscount(body.code, Number(body.subtotal ?? 0));
+    const quote = await quoteDiscount(body.code, Number(body.subtotal ?? 0));
     return NextResponse.json(quote);
   } catch (error) {
     if (error instanceof ShopError) {

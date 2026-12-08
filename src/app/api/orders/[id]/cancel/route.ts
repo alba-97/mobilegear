@@ -26,7 +26,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
 
   try {
-    const order = cancelOrderForUser(orderId, session.id);
+    const order = await cancelOrderForUser(orderId, session.id);
     return NextResponse.json(order);
   } catch (error) {
     if (error instanceof ShopError) {

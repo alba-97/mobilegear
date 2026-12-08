@@ -9,5 +9,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ message: "Access denied. Admin rights required." }, { status: 403 });
   }
   const days = Number(request.nextUrl.searchParams.get("days") ?? 30) || 30;
-  return NextResponse.json(salesReport(days));
+  return NextResponse.json(await salesReport(days));
 }

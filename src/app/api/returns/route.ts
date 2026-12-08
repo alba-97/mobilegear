@@ -5,5 +5,5 @@ import { currentSession } from "@/lib/auth";
 export async function GET() {
   const session = await currentSession();
   if (!session) return NextResponse.json({ message: "No token provided" }, { status: 401 });
-  return NextResponse.json({ returns: listReturns(session.id) });
+  return NextResponse.json({ returns: await listReturns(session.id) });
 }

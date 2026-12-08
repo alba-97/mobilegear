@@ -10,22 +10,35 @@ export async function POST(request: NextRequest) {
     firstName?: string;
     lastName?: string;
   } | null;
-  if (!body?.email || !body?.password || !body?.firstName || !body?.lastName) {
+  const email = body?.email;
+  const password = body?.password;
+  const firstName = body?.firstName;
+  const lastName = body?.lastName;
+  if (
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    typeof firstName !== "string" ||
+    typeof lastName !== "string" ||
+    !email ||
+    !password ||
+    !firstName ||
+    !lastName
+  ) {
     return NextResponse.json({ message: "Missing required fields" }, { status: 400 });
   }
-  const existing = findUserByEmail(body.email);
+  const existing = await findUserByEmail(email);
   if (existing) {
     return NextResponse.json(
       { message: "An account with this email already exists." },
       { status: 400 },
     );
   }
-  const hashed = await bcrypt.hash(body.password, 10);
-  const created = createUser({
-    email: body.email,
+  const hashed = await bcrypt.hash(password, 10);
+  const created = await createUser({
+    email,
     password: hashed,
-    firstName: body.firstName,
-    lastName: body.lastName,
+    firstName,
+    lastName,
   });
   const token = await signSession({ id: created.id, email: created.email, role: created.role });
   const response = NextResponse.json({ user: created }, { status: 201 });

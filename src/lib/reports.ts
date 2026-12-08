@@ -35,57 +35,121 @@ export interface SalesReport {
   byStatus: StatusPoint[];
 }
 
-export function salesReport(days = 30): SalesReport {
-  const db = getDb();
-  const since = new Date(
-    Date.now() - Math.max(1, Math.min(365, days)) * 24 * 60 * 60 * 1000,
-  ).toISOString();
+export async function salesReport(days = 30): Promise<SalesReport> {
+  const db = await getDb();
+  const window = Math.max(1, Math.min(365, Number.isFinite(days) ? days : 30));
+  const since = new Date(Date.now() - window * 24 * 60 * 60 * 1000).toISOString();
 
-  const totals = db
-    .prepare(
-      "SELECT COALESCE(SUM(total), 0) AS revenue, COUNT(*) AS orders, COALESCE(SUM(discount), 0) AS discountGiven FROM orders WHERE status != 'cancelled' AND created_at >= ?",
-    )
-    .get(since) as unknown as { revenue: number; orders: number; discountGiven: number };
+  const [totalsRows, byDay, byCategory, topProducts, byStatus] = await Promise.all([
+    db
+      .collection("orders")
+      .aggregate<{ revenue: number; orders: number; discountGiven: number }>([
+        { $match: { status: { $ne: "cancelled" }, created_at: { $gte: since } } },
+        {
+          $group: {
+            _id: null,
+            revenue: { $sum: "$total" },
+            orders: { $sum: 1 },
+            discountGiven: { $sum: "$discount" },
+          },
+        },
+      ])
+      .toArray(),
+    db
+      .collection("orders")
+      .aggregate<RevenuePoint>([
+        { $match: { status: { $ne: "cancelled" }, created_at: { $gte: since } } },
+        {
+          $group: {
+            _id: { $substrCP: ["$created_at", 0, 10] },
+            revenue: { $sum: "$total" },
+            orders: { $sum: 1 },
+          },
+        },
+        { $project: { _id: 0, day: "$_id", revenue: 1, orders: 1 } },
+        { $sort: { day: 1 } },
+      ])
+      .toArray(),
+    db
+      .collection("orders")
+      .aggregate<CategoryPoint>([
+        { $match: { status: { $ne: "cancelled" }, created_at: { $gte: since } } },
+        {
+          $lookup: {
+            from: "cart_items",
+            localField: "_id",
+            foreignField: "order_id",
+            as: "lines",
+          },
+        },
+        { $unwind: "$lines" },
+        {
+          $lookup: {
+            from: "products",
+            localField: "lines.product_id",
+            foreignField: "_id",
+            as: "product",
+          },
+        },
+        { $unwind: "$product" },
+        {
+          $group: {
+            _id: "$product.category",
+            revenue: { $sum: { $multiply: ["$lines.price", "$lines.quantity"] } },
+            units: { $sum: "$lines.quantity" },
+          },
+        },
+        { $project: { _id: 0, category: "$_id", revenue: 1, units: 1 } },
+        { $sort: { revenue: -1 } },
+      ])
+      .toArray(),
+    db
+      .collection("orders")
+      .aggregate<TopProduct>([
+        { $match: { status: { $ne: "cancelled" }, created_at: { $gte: since } } },
+        {
+          $lookup: {
+            from: "cart_items",
+            localField: "_id",
+            foreignField: "order_id",
+            as: "lines",
+          },
+        },
+        { $unwind: "$lines" },
+        {
+          $lookup: {
+            from: "products",
+            localField: "lines.product_id",
+            foreignField: "_id",
+            as: "product",
+          },
+        },
+        { $unwind: "$product" },
+        {
+          $group: {
+            _id: "$lines.product_id",
+            name: { $first: "$product.name" },
+            units: { $sum: "$lines.quantity" },
+            revenue: { $sum: { $multiply: ["$lines.price", "$lines.quantity"] } },
+          },
+        },
+        { $project: { _id: 0, productId: "$_id", name: 1, units: 1, revenue: 1 } },
+        { $sort: { revenue: -1 } },
+        { $limit: 5 },
+      ])
+      .toArray(),
+    db
+      .collection("orders")
+      .aggregate<StatusPoint>([
+        { $match: { created_at: { $gte: since } } },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+        { $project: { _id: 0, status: "$_id", count: 1 } },
+        { $sort: { count: -1 } },
+      ])
+      .toArray(),
+  ]);
 
-  const byDay = db
-    .prepare(
-      `SELECT substr(created_at, 1, 10) AS day, COALESCE(SUM(total), 0) AS revenue, COUNT(*) AS orders
-       FROM orders WHERE status != 'cancelled' AND created_at >= ?
-       GROUP BY day ORDER BY day ASC`,
-    )
-    .all(since) as unknown as RevenuePoint[];
-
-  const byCategory = db
-    .prepare(
-      `SELECT p.category AS category, COALESCE(SUM(ci.price * ci.quantity), 0) AS revenue,
-              COALESCE(SUM(ci.quantity), 0) AS units
-       FROM cart_items ci
-       JOIN orders o ON o.id = ci.order_id
-       JOIN products p ON p.id = ci.product_id
-       WHERE o.status != 'cancelled' AND o.created_at >= ?
-       GROUP BY p.category ORDER BY revenue DESC`,
-    )
-    .all(since) as unknown as CategoryPoint[];
-
-  const topProducts = db
-    .prepare(
-      `SELECT ci.product_id AS productId, p.name AS name,
-              COALESCE(SUM(ci.quantity), 0) AS units,
-              COALESCE(SUM(ci.price * ci.quantity), 0) AS revenue
-       FROM cart_items ci
-       JOIN orders o ON o.id = ci.order_id
-       JOIN products p ON p.id = ci.product_id
-       WHERE o.status != 'cancelled' AND o.created_at >= ?
-       GROUP BY ci.product_id ORDER BY revenue DESC LIMIT 5`,
-    )
-    .all(since) as unknown as TopProduct[];
-
-  const byStatus = db
-    .prepare(
-      "SELECT status, COUNT(*) AS count FROM orders WHERE created_at >= ? GROUP BY status ORDER BY count DESC",
-    )
-    .all(since) as unknown as StatusPoint[];
-
+  const totals = totalsRows[0] ?? { revenue: 0, orders: 0, discountGiven: 0 };
   return {
     revenue: Math.round(totals.revenue * 100) / 100,
     orders: totals.orders,

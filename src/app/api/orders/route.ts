@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ message: "Access denied. Admin rights required." }, { status: 403 });
   }
   const query = parseOrderQuery(request.nextUrl.searchParams);
-  return NextResponse.json(listOrders(query));
+  return NextResponse.json(await listOrders(query));
 }
 
 export async function POST(request: NextRequest) {
@@ -67,10 +67,10 @@ export async function POST(request: NextRequest) {
   };
   try {
     if (session) {
-      const order = createOrder({ userId: session.id }, input);
+      const order = await createOrder({ userId: session.id }, input);
       return NextResponse.json(order, { status: 201 });
     }
-    const order = createOrder({ userId: null, guestEmail: body?.guestEmail ?? "" }, input);
+    const order = await createOrder({ userId: null, guestEmail: body?.guestEmail ?? "" }, input);
     return NextResponse.json(
       { ...order, accessToken: await signOrderAccess(order.id) },
       { status: 201 },

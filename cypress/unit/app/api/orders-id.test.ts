@@ -1,4 +1,4 @@
-// @vitest-environment node
+﻿// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/orders/[id]/route";
@@ -51,7 +51,7 @@ describe("GET /api/orders/[id]", () => {
   });
 
   it("returns an order to its owner", async () => {
-    mockedGetOrderById.mockReturnValue(order({ userId: 2 }));
+    mockedGetOrderById.mockResolvedValue(order({ userId: 2 }));
     mockedCurrentSession.mockResolvedValue({ id: 2, email: "u@example.com", role: "user" });
 
     const response = await GET(request("7"), params("7"));
@@ -61,7 +61,7 @@ describe("GET /api/orders/[id]", () => {
   });
 
   it("returns a guest order for a matching token", async () => {
-    mockedGetOrderById.mockReturnValue(order({ id: 7, userId: null }));
+    mockedGetOrderById.mockResolvedValue(order({ id: 7, userId: null }));
     mockedCurrentSession.mockResolvedValue(null);
     mockedReadOrderAccess.mockResolvedValue(7);
 
@@ -76,7 +76,7 @@ describe("GET /api/orders/[id]", () => {
   });
 
   it("returns 404 when the token belongs to another order", async () => {
-    mockedGetOrderById.mockReturnValue(order({ id: 7, userId: null }));
+    mockedGetOrderById.mockResolvedValue(order({ id: 7, userId: null }));
     mockedCurrentSession.mockResolvedValue(null);
     mockedReadOrderAccess.mockResolvedValue(8);
 
@@ -87,7 +87,7 @@ describe("GET /api/orders/[id]", () => {
   });
 
   it("returns 404 for a token against a non-guest order", async () => {
-    mockedGetOrderById.mockReturnValue(order({ id: 7, userId: 2 }));
+    mockedGetOrderById.mockResolvedValue(order({ id: 7, userId: 2 }));
     mockedCurrentSession.mockResolvedValue(null);
     mockedReadOrderAccess.mockResolvedValue(7);
 
@@ -98,7 +98,7 @@ describe("GET /api/orders/[id]", () => {
   });
 
   it("lets a logged-in non-owner read a guest order with a valid token", async () => {
-    mockedGetOrderById.mockReturnValue(order({ id: 7, userId: null }));
+    mockedGetOrderById.mockResolvedValue(order({ id: 7, userId: null }));
     mockedCurrentSession.mockResolvedValue({ id: 3, email: "other@example.com", role: "user" });
     mockedReadOrderAccess.mockResolvedValue(7);
 
@@ -108,7 +108,7 @@ describe("GET /api/orders/[id]", () => {
   });
 
   it("returns 401 when there is no session and no token", async () => {
-    mockedGetOrderById.mockReturnValue(order({ userId: 2 }));
+    mockedGetOrderById.mockResolvedValue(order({ userId: 2 }));
     mockedCurrentSession.mockResolvedValue(null);
 
     const response = await GET(request("7"), params("7"));
@@ -118,7 +118,7 @@ describe("GET /api/orders/[id]", () => {
   });
 
   it("returns 404 for an unknown order id", async () => {
-    mockedGetOrderById.mockReturnValue(null);
+    mockedGetOrderById.mockResolvedValue(null);
     mockedCurrentSession.mockResolvedValue(null);
 
     const response = await GET(request("999"), params("999"));
@@ -128,7 +128,7 @@ describe("GET /api/orders/[id]", () => {
   });
 
   it("returns 404 for an invalid or expired token", async () => {
-    mockedGetOrderById.mockReturnValue(order({ id: 7, userId: null }));
+    mockedGetOrderById.mockResolvedValue(order({ id: 7, userId: null }));
     mockedCurrentSession.mockResolvedValue(null);
     mockedReadOrderAccess.mockResolvedValue(null);
 

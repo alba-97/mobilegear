@@ -9,7 +9,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!Number.isInteger(orderId) || orderId <= 0) {
     return NextResponse.json({ message: "Order not found" }, { status: 404 });
   }
-  const order = getOrderById(orderId);
+  const order = await getOrderById(orderId);
   if (!order) return NextResponse.json({ message: "Order not found" }, { status: 404 });
 
   const session = await currentSession();
