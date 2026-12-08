@@ -11,3 +11,5 @@ coverage
 cypress/screenshots
 cypress/videos
 *.tsbuildinfo
+# Local Netlify folder
+.netlify
