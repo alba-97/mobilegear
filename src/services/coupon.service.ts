@@ -1,9 +1,14 @@
 import axios from "axios";
-import { Coupon, CouponInput, DiscountQuote } from "../interfaces/coupon";
+import { Coupon, CouponInput, DiscountQuote, PublicCoupon } from "../interfaces/coupon";
 
 const API_URL = "/api";
 
 export const couponService = {
+  getPublic: async (): Promise<{ coupons: PublicCoupon[] }> => {
+    const { data } = await axios.get<{ coupons: PublicCoupon[] }>(`${API_URL}/coupons/public`);
+    return data;
+  },
+
   getAll: async (): Promise<{ coupons: Coupon[] }> => {
     const { data } = await axios.get<{ coupons: Coupon[] }>(`${API_URL}/coupons`, {
       withCredentials: true,

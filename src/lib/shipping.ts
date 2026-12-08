@@ -1,3 +1,9 @@
+export const FREE_SHIPPING_THRESHOLD = 0;
+
+export function freeShippingLabel(threshold = FREE_SHIPPING_THRESHOLD): string {
+  return threshold > 0 ? `Free shipping over $${threshold.toFixed(2)}` : "Free standard shipping";
+}
+
 export type ShippingMethodId = "standard" | "express" | "pickup";
 
 export interface ShippingMethod {
