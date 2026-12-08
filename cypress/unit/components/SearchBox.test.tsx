@@ -35,6 +35,17 @@ describe("SearchBox", () => {
     expect(mockPush).toHaveBeenCalledWith("/products?searchTerm=buds&page=1");
   });
 
+  it("calls onNavigate after a submit navigates", () => {
+    const onNavigate = vi.fn();
+    render(<SearchBox onNavigate={onNavigate} />);
+
+    fireEvent.change(screen.getByTestId("navbar-search"), { target: { value: "buds" } });
+    fireEvent.submit(screen.getByTestId("navbar-search").closest("form")!);
+
+    expect(mockPush).toHaveBeenCalledWith("/products?searchTerm=buds&page=1");
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
   it("shows suggestions after typing", async () => {
     mockFetch({ suggestions });
     render(<SearchBox />);
