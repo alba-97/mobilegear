@@ -243,4 +243,41 @@ describe("ProductDetail", () => {
     fireEvent.click(await screen.findByText("Add to Cart"));
     expect(store.getState().cart.items).toHaveLength(1);
   });
+
+  it("clamps manual input above stock to the available stock", async () => {
+    const product = { ...baseProduct, stock: 3 };
+    mockedService.getById.mockResolvedValue(product);
+    render(
+      <Provider store={createStore({ selectedProduct: product })}>
+        <>
+          <ProductDetail productId="1" />
+        </>
+      </Provider>,
+    );
+    const input = await screen.findByDisplayValue("1");
+
+    fireEvent.change(input, { target: { value: "10" } });
+
+    expect(input).toHaveValue(3);
+  });
+
+  it("caps the cart line at stock when adding more than available", async () => {
+    const product = { ...baseProduct, stock: 3 };
+    mockedService.getById.mockResolvedValue(product);
+    const store = createStore({ selectedProduct: product });
+    render(
+      <Provider store={store}>
+        <>
+          <ProductDetail productId="1" />
+        </>
+      </Provider>,
+    );
+    const input = await screen.findByDisplayValue("1");
+
+    fireEvent.change(input, { target: { value: "99" } });
+    fireEvent.click(screen.getByTestId("add-to-cart"));
+
+    expect(store.getState().cart.items).toHaveLength(1);
+    expect(store.getState().cart.items[0].quantity).toBe(3);
+  });
 });
