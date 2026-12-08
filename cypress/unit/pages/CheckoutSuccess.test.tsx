@@ -91,6 +91,8 @@ const createStore = (
         currentOrder: null,
         isLoading: false,
         error: null,
+        isCancelling: false,
+        actionError: null,
         pagination: null,
         filters: {
           page: 1,

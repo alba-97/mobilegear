@@ -1,7 +1,7 @@
 import { getDb } from "./db";
 import { getProduct } from "./products";
 import { quoteDiscount, consumeCoupon } from "./coupons";
-import { notify, notifyAdmins } from "./notifications";
+import { notify, notifyAdmins, notifyOrderCancelled } from "./notifications";
 import { shippingMethod } from "./shipping";
 
 export interface OrderItemJson {
@@ -64,6 +64,17 @@ export class ShopError extends Error {
     this.status = status;
   }
 }
+
+const CANCELLABLE_STATUSES = ["pending", "processing"];
+const ORDER_STATUSES = ["pending", "processing", "shipped", "delivered", "cancelled", "completed"];
+const STATUS_TRANSITIONS: Record<string, string[]> = {
+  pending: ["processing", "shipped", "delivered", "cancelled"],
+  processing: ["shipped", "delivered", "cancelled"],
+  shipped: ["delivered"],
+  delivered: [],
+  cancelled: [],
+  completed: [],
+};
 
 interface OrderRow {
   id: number;
@@ -286,7 +297,7 @@ export function createOrder(buyer: OrderBuyer, input: CreateOrderInput): OrderJs
     const orderId = Number(
       db
         .prepare(
-          "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, shipping_method, shipping_cost, guest_email, created_at, updated_at) VALUES (?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, shipping_method, shipping_cost, guest_email, created_at, updated_at) VALUES (?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .run(
           buyer.userId,
@@ -325,7 +336,7 @@ export function createOrder(buyer: OrderBuyer, input: CreateOrderInput): OrderJs
       }
     }
     if (couponCode) consumeCoupon(couponCode);
-    logOrderEvent(orderId, "completed", couponCode ? `Coupon ${couponCode} applied` : "", now);
+    logOrderEvent(orderId, "pending", couponCode ? `Coupon ${couponCode} applied` : "", now);
     db.exec("COMMIT;");
     const created = assembleOrder(orderId);
     if (!created) throw new ShopError(500, "Failed to create order");
@@ -442,11 +453,118 @@ export function getOrderById(orderId: number): OrderJson | null {
   return assembleOrder(orderId);
 }
 
+function cancelOrderTransaction(
+  orderId: number,
+  expectedUserId: number | null,
+  note?: string,
+): OrderJson {
+  const db = getDb();
+  let transactionOpen = true;
+  const rollback = () => {
+    if (transactionOpen) {
+      db.exec("ROLLBACK;");
+      transactionOpen = false;
+    }
+  };
+
+  db.exec("BEGIN IMMEDIATE;");
+  try {
+    const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId) as unknown as
+      OrderRow | undefined;
+    if (!row || (expectedUserId !== null && row.user_id !== expectedUserId)) {
+      throw new ShopError(404, "Order not found");
+    }
+    if (row.status === "cancelled") {
+      rollback();
+      const current = assembleOrder(orderId);
+      if (!current) throw new ShopError(404, "Order not found");
+      return current;
+    }
+    if (!CANCELLABLE_STATUSES.includes(row.status)) {
+      throw new ShopError(409, "Order can no longer be cancelled");
+    }
+    const inFlight = db
+      .prepare(
+        "SELECT 1 AS found FROM returns WHERE order_id = ? AND status IN ('requested', 'approved') LIMIT 1",
+      )
+      .get(orderId);
+    if (inFlight) throw new ShopError(409, "A return is in progress for this order");
+
+    const now = new Date().toISOString();
+    const updated = db
+      .prepare(
+        "UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND status IN ('pending', 'processing')",
+      )
+      .run(now, orderId);
+    if (Number(updated.changes) !== 1) {
+      rollback();
+      const current = db
+        .prepare("SELECT status FROM orders WHERE id = ?")
+        .get(orderId) as unknown as { status: string } | undefined;
+      if (current?.status === "cancelled") {
+        const cancelled = assembleOrder(orderId);
+        if (cancelled) return cancelled;
+      }
+      throw new ShopError(409, "Order can no longer be cancelled");
+    }
+
+    const items = db
+      .prepare("SELECT product_id, quantity FROM cart_items WHERE order_id = ?")
+      .all(orderId) as unknown as Array<{ product_id: number; quantity: number }>;
+    const restock = db.prepare(
+      "UPDATE products SET stock = stock + ?, updated_at = ? WHERE id = ?",
+    );
+    for (const item of items) {
+      if (Number.isInteger(item.quantity) && item.quantity > 0) {
+        restock.run(item.quantity, now, item.product_id);
+      }
+    }
+
+    const adminNote = expectedUserId === null ? (note ?? "").trim().slice(0, 500) : "";
+    const eventNote =
+      expectedUserId === null ? adminNote || "Cancelled by store" : "Cancelled by customer";
+    const notificationBody =
+      expectedUserId === null
+        ? adminNote || "Cancelled by the store."
+        : "You cancelled this order. Items are back in stock.";
+    logOrderEvent(orderId, "cancelled", eventNote, now);
+    notifyOrderCancelled(row.user_id, orderId, notificationBody, now);
+
+    db.exec("COMMIT;");
+    transactionOpen = false;
+    const result = assembleOrder(orderId);
+    if (!result) throw new ShopError(404, "Order not found");
+    return result;
+  } catch (error) {
+    rollback();
+    throw error;
+  }
+}
+
+export function cancelOrderForUser(orderId: number, userId: number, note?: string): OrderJson {
+  return cancelOrderTransaction(orderId, userId, note);
+}
+
+export function cancelOrderAsAdmin(orderId: number, note?: string): OrderJson {
+  return cancelOrderTransaction(orderId, null, note);
+}
+
 export function updateOrderStatus(orderId: number, status: string, note = ""): OrderJson | null {
   const db = getDb();
   const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId) as unknown as
     OrderRow | undefined;
   if (!row) return null;
+  if (!ORDER_STATUSES.includes(status)) {
+    throw new ShopError(400, `Unknown order status: ${status}`);
+  }
+  if (status === row.status) return assembleOrder(orderId);
+  if (status === "cancelled" && CANCELLABLE_STATUSES.includes(row.status)) {
+    return cancelOrderAsAdmin(orderId, note);
+  }
+  const allowed = STATUS_TRANSITIONS[row.status] ?? [];
+  if (!allowed.includes(status)) {
+    throw new ShopError(409, `Cannot move order from ${row.status} to ${status}`);
+  }
   const now = new Date().toISOString();
   let trackingRef = row.tracking_ref ?? "";
   if (status === "shipped" && !trackingRef) {
@@ -479,8 +597,6 @@ export function updateOrderStatus(orderId: number, status: string, note = ""): O
         "/orders",
         now,
       );
-    } else if (status === "cancelled") {
-      notify(row.user_id, "order_cancelled", `Order #${orderId} cancelled`, note, "/orders", now);
     }
   }
   return updated;

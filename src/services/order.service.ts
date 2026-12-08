@@ -55,4 +55,11 @@ export const orderService = {
     );
     return data;
   },
+
+  cancel: async (orderId: number): Promise<Order> => {
+    const { data } = await axios.patch<Order>(`${API_URL}/orders/${orderId}/cancel`, undefined, {
+      withCredentials: true,
+    });
+    return data;
+  },
 };

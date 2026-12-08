@@ -1,10 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Link from "next/link";
 import { RootState, AppDispatch } from "../store";
-import { fetchOrderById } from "../store/slices/orderSlice";
+import {
+  cancelOrder,
+  clearCancelError,
+  fetchOrderById,
+  setCurrentOrder,
+} from "../store/slices/orderSlice";
+import { orderService } from "../services/order.service";
 import { addToCart } from "../store/slices/cartSlice";
 import { fetchProductById, Product } from "../store/slices/productSlice";
 import OrderTimeline from "../components/OrderTimeline";
@@ -21,13 +27,30 @@ const statusStyles: Record<string, string> = {
 
 const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
   const dispatch = useDispatch<AppDispatch>();
-  const { currentOrder, isLoading, error } = useSelector((state: RootState) => state.orders);
+  const { currentOrder, isLoading, error, isCancelling, actionError } = useSelector(
+    (state: RootState) => state.orders,
+  );
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [returnSent, setReturnSent] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const cancellingRef = useRef(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const restoreFocusRef = useRef(false);
 
   useEffect(() => {
     dispatch(fetchOrderById(Number(orderId)));
   }, [dispatch, orderId]);
+
+  useEffect(() => {
+    if (showCancelConfirm) {
+      confirmRef.current?.focus();
+    } else if (restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      (triggerRef.current ?? headingRef.current)?.focus();
+    }
+  }, [showCancelConfirm]);
 
   const handleBuyAgain = async () => {
     if (!currentOrder) return;
@@ -38,6 +61,39 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
       }
     } catch {
       return;
+    }
+  };
+
+  const openCancelConfirm = () => {
+    dispatch(clearCancelError());
+    setShowCancelConfirm(true);
+  };
+
+  const dismissCancelConfirm = () => {
+    dispatch(clearCancelError());
+    restoreFocusRef.current = true;
+    setShowCancelConfirm(false);
+  };
+
+  const handleCancel = async () => {
+    if (!currentOrder || cancellingRef.current) return;
+    cancellingRef.current = true;
+    try {
+      await dispatch(cancelOrder(currentOrder.id)).unwrap();
+      restoreFocusRef.current = true;
+      setShowCancelConfirm(false);
+    } catch (err) {
+      const failure = err as { status?: number } | undefined;
+      if (failure?.status === 409) {
+        try {
+          const fresh = await orderService.getById(currentOrder.id);
+          dispatch(setCurrentOrder(fresh));
+        } catch {
+          // Keep the current order and the rejection message on screen.
+        }
+      }
+    } finally {
+      cancellingRef.current = false;
     }
   };
 
@@ -73,6 +129,7 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
   if (!currentOrder) return null;
   const order = currentOrder;
   const statusKey = order.status.toLowerCase();
+  const isCancellable = order.status === "pending" || order.status === "processing";
 
   return (
     <div className="min-h-screen bg-[#0D0D14] px-4 py-10">
@@ -87,6 +144,8 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
         <div className="flex justify-between items-start mt-4 mb-8">
           <div>
             <h1
+              ref={headingRef}
+              tabIndex={-1}
               data-test="order-detail-heading"
               className="font-display text-2xl font-bold text-[#F0EEFF] tracking-tight"
             >
@@ -187,6 +246,83 @@ const OrderDetail: React.FC<{ orderId: string }> = ({ orderId }) => {
         >
           Buy these items again
         </button>
+
+        {!showReturnForm && (isCancellable || showCancelConfirm) && (
+          <div className="mt-4">
+            <button
+              ref={triggerRef}
+              data-test="order-cancel-button"
+              type="button"
+              onClick={openCancelConfirm}
+              hidden={showCancelConfirm}
+              aria-expanded={showCancelConfirm}
+              aria-controls="order-cancel-confirm"
+              aria-haspopup="dialog"
+              className="w-full bg-[#1E1E2C] hover:bg-red-500/10 border border-red-500/40 text-red-400 font-body text-sm font-semibold py-3.5 rounded-xl transition-colors"
+            >
+              Cancel order
+            </button>
+            {showCancelConfirm && (
+              <div
+                id="order-cancel-confirm"
+                data-test="order-cancel-confirm"
+                role="alertdialog"
+                aria-labelledby="order-cancel-heading"
+                aria-describedby={`order-cancel-warning${actionError ? " order-cancel-error" : ""}`}
+                aria-busy={isCancelling}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && !isCancelling) {
+                    event.stopPropagation();
+                    dismissCancelConfirm();
+                  }
+                }}
+                className="bg-[#13131C] border border-[#252535] rounded-xl p-6"
+              >
+                <h2
+                  id="order-cancel-heading"
+                  className="font-display font-bold text-[#F0EEFF] text-base mb-2"
+                >
+                  Cancel order #{order.id}?
+                </h2>
+                <p id="order-cancel-warning" className="text-[#9B9BAD] font-body text-sm">
+                  Every item goes back into stock and this cannot be undone.
+                </p>
+                {actionError && (
+                  <p
+                    id="order-cancel-error"
+                    data-test="order-cancel-error"
+                    role="alert"
+                    className="text-red-400 font-body text-sm mt-3"
+                  >
+                    {actionError}
+                  </p>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2 mt-4">
+                  <button
+                    ref={confirmRef}
+                    data-test="order-cancel-confirm-yes"
+                    type="button"
+                    onClick={handleCancel}
+                    disabled={isCancelling || !isCancellable}
+                    aria-describedby={actionError ? "order-cancel-error" : "order-cancel-warning"}
+                    className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-display font-bold text-sm tracking-widest uppercase py-3 rounded-xl transition-colors"
+                  >
+                    {isCancelling ? "Cancelling..." : "Yes, cancel order"}
+                  </button>
+                  <button
+                    data-test="order-cancel-dismiss"
+                    type="button"
+                    onClick={dismissCancelConfirm}
+                    disabled={isCancelling}
+                    className="flex-1 bg-[#1E1E2C] hover:bg-[#252535] disabled:opacity-50 disabled:cursor-not-allowed border border-[#252535] text-[#F0EEFF] font-body text-sm font-semibold py-3 rounded-xl transition-colors"
+                  >
+                    Keep order
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {(currentOrder.status === "completed" || currentOrder.status === "delivered") && (
           <div className="mt-4">

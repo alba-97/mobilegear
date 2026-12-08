@@ -63,6 +63,23 @@ export function notify(
   return toJson(row);
 }
 
+export function notifyOrderCancelled(
+  userId: number | null | undefined,
+  orderId: number,
+  body: string,
+  at?: string,
+): NotificationJson | null {
+  if (typeof userId !== "number" || !Number.isInteger(userId) || userId <= 0) return null;
+  return notify(
+    userId,
+    "order_cancelled",
+    `Order #${orderId} cancelled`,
+    body,
+    `/orders/${orderId}`,
+    at,
+  );
+}
+
 export function notifyAdmins(
   kind: NotificationKind,
   title: string,
