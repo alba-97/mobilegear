@@ -11,9 +11,10 @@ import Navbar from "@/components/Navbar";
 import { User } from "@/interfaces/auth";
 
 const mockNavigate = vi.fn();
+const navState = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockNavigate, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => "/",
+  usePathname: () => navState.pathname,
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -26,7 +27,7 @@ const user: User = {
 };
 const admin: User = { ...user, role: "admin" };
 
-const createStore = (authUser: User | null = null, cartItems: CartItem[] = []) =>
+const createStore = (authUser: User | null = null, cartItems: CartItem[] = [], unread = 0) =>
   configureStore({
     reducer: {
       auth: authReducer,
@@ -43,21 +44,23 @@ const createStore = (authUser: User | null = null, cartItems: CartItem[] = []) =
         error: null,
       },
       cart: { items: cartItems, totalItems: cartItems.length, totalPrice: 0 },
+      notifications: { items: [], unread, loading: false, error: null },
     },
   });
 
-const renderWith = (authUser: User | null = null, cartItems: CartItem[] = []) =>
-  render(
-    <Provider store={createStore(authUser, cartItems)}>
-      <>
-        <Navbar />
-      </>
-    </Provider>,
-  );
+const navbar = (authUser: User | null = null, cartItems: CartItem[] = [], unread = 0) => (
+  <Provider store={createStore(authUser, cartItems, unread)}>
+    <Navbar />
+  </Provider>
+);
+
+const renderWith = (authUser: User | null = null, cartItems: CartItem[] = [], unread = 0) =>
+  render(navbar(authUser, cartItems, unread));
 
 describe("Navbar", () => {
   beforeEach(() => {
     mockNavigate.mockClear();
+    navState.pathname = "/";
   });
 
   it("renders brand link", () => {
@@ -199,5 +202,27 @@ describe("Navbar", () => {
     fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
 
     expect(screen.getByTestId("mobile-dashboard-link")).toHaveAttribute("href", "/admin/orders");
+  });
+
+  it("keeps notifications reachable on mobile with the unread count", () => {
+    renderWith(user, [], 2);
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+
+    const link = screen.getByTestId("mobile-notifications-link");
+    expect(link).toHaveAttribute("href", "/notifications");
+    expect(link).toHaveAccessibleName("Notifications, 2 unread");
+    expect(screen.getByTestId("mobile-notifications-badge")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("closes the mobile menu when the route changes", () => {
+    const { rerender } = renderWith(user);
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+    expect(screen.getByTestId("mobile-menu")).not.toHaveAttribute("hidden");
+
+    navState.pathname = "/products";
+    rerender(navbar(user));
+
+    expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
+    expect(screen.queryByTestId("mobile-notifications-link")).not.toBeInTheDocument();
   });
 });

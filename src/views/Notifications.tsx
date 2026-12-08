@@ -75,10 +75,14 @@ const Notifications: React.FC = () => {
               <div
                 key={item.id}
                 data-test="notification-card"
-                className={`bg-[#13131C] border rounded-2xl p-5 flex gap-4 ${item.readAt ? "border-[#252535] opacity-70" : "border-[#FF4500]/40"}`}
+                className={`bg-[#13131C] border rounded-2xl p-5 flex gap-4 ${item.readAt ? "border-[#252535]" : "border-[#FF4500]/40"}`}
               >
                 <div className="flex-1">
-                  <p className="text-[#F0EEFF] font-body font-semibold">{item.title}</p>
+                  <p
+                    className={`font-body font-semibold ${item.readAt ? "text-[#9B9BAD]" : "text-[#F0EEFF]"}`}
+                  >
+                    {item.title}
+                  </p>
                   {item.body && (
                     <p className="text-[#9B9BAD] font-body text-sm mt-1">{item.body}</p>
                   )}
