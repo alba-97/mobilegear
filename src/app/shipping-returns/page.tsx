@@ -70,7 +70,7 @@ export default function ShippingReturnsPage() {
             Still stuck? Email{" "}
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
-              className="text-[#FF4500] hover:text-[#FF6B47] transition-colors"
+              className="text-[#FF4500] underline underline-offset-2 hover:text-[#FF6B47] transition-colors"
             >
               {SUPPORT_EMAIL}
             </a>{" "}

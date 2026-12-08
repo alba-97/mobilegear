@@ -80,6 +80,7 @@ describe("Reviews", () => {
     renderWith(null);
     await screen.findByTestId("reviews-section");
     expect(screen.getByTestId("review-login-hint")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Log in" }).className).toContain("underline");
   });
 
   it("submits a review and clears the form", async () => {

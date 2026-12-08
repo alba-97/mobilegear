@@ -63,7 +63,7 @@ const AdminReturns: React.FC = () => {
       )}
 
       {items.length === 0 ? (
-        <p data-test="admin-returns-empty" className="text-center text-[#7A7A8C] font-body py-12">
+        <p data-test="admin-returns-empty" className="text-center text-[#9B9BAD] font-body py-12">
           No return requests.
         </p>
       ) : (
@@ -82,7 +82,7 @@ const AdminReturns: React.FC = () => {
                   >
                     Return #{item.id} · Order #{item.orderId} · {item.userEmail}
                   </p>
-                  <p className="text-[#7A7A8C] font-body text-xs mt-0.5">
+                  <p className="text-[#9B9BAD] font-body text-xs mt-0.5">
                     {new Date(item.createdAt).toLocaleString()}
                   </p>
                 </div>
@@ -98,7 +98,7 @@ const AdminReturns: React.FC = () => {
                   })
                   .join(", ")}
               </p>
-              <p className="text-[#7A7A8C] font-body text-sm mb-4">“{item.reason}”</p>
+              <p className="text-[#9B9BAD] font-body text-sm mb-4">“{item.reason}”</p>
               <div className="flex justify-between items-center">
                 <span className="text-[#F0EEFF] font-body font-bold">
                   ${item.totalRefund.toFixed(2)}
@@ -110,7 +110,7 @@ const AdminReturns: React.FC = () => {
                         data-test="admin-return-approve"
                         type="button"
                         onClick={() => handleDecide(item.id, "approved")}
-                        className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors"
+                        className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-body text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors"
                       >
                         Approve
                       </button>

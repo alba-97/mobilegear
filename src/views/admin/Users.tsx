@@ -74,7 +74,7 @@ const Users: React.FC = () => {
       )}
 
       {users.length === 0 ? (
-        <p data-test="users-empty" className="text-center text-[#7A7A8C] font-body py-12">
+        <p data-test="users-empty" className="text-center text-[#9B9BAD] font-body py-12">
           No users found.
         </p>
       ) : (
@@ -85,7 +85,7 @@ const Users: React.FC = () => {
                 {["User", "Role", "Orders", "Spent", "Joined", ""].map((head) => (
                   <th
                     key={head}
-                    className="py-3 px-4 text-left font-body text-xs text-[#7A7A8C] uppercase tracking-wider"
+                    className="py-3 px-4 text-left font-body text-xs text-[#9B9BAD] uppercase tracking-wider"
                   >
                     {head}
                   </th>
@@ -106,7 +106,7 @@ const Users: React.FC = () => {
                     >
                       {user.firstName} {user.lastName}
                     </p>
-                    <p className="font-body text-xs text-[#7A7A8C]">{user.email}</p>
+                    <p className="font-body text-xs text-[#9B9BAD]">{user.email}</p>
                   </td>
                   <td className="py-3 px-4">
                     <select

@@ -39,7 +39,7 @@ const DashboardOverview: React.FC<{ orders: OverviewOrder[]; products: Dashboard
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {stats.map((stat) => (
           <div key={stat.label} className="bg-[#13131C] border border-[#252535] rounded-2xl p-5">
-            <p className="text-[#7A7A8C] font-body text-xs uppercase tracking-widest">
+            <p className="text-[#9B9BAD] font-body text-xs uppercase tracking-widest">
               {stat.label}
             </p>
             <p

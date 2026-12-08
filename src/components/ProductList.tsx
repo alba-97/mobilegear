@@ -29,7 +29,7 @@ const ProductList = memo(({ products, error, loading }: ProductListProps) => {
     );
   if (products.length === 0)
     return (
-      <p data-test="product-list-empty" className="text-center text-[#7A7A8C] font-body mt-12">
+      <p data-test="product-list-empty" className="text-center text-[#9B9BAD] font-body mt-12">
         No products found.
       </p>
     );
@@ -64,7 +64,7 @@ const ProductList = memo(({ products, error, loading }: ProductListProps) => {
               {product.name}
             </Link>
             <p
-              className="text-[#7A7A8C] font-body text-xs mt-2 flex-1"
+              className="text-[#9B9BAD] font-body text-xs mt-2 flex-1"
               style={{
                 display: "-webkit-box",
                 WebkitBoxOrient: "vertical",
@@ -86,7 +86,7 @@ const ProductList = memo(({ products, error, loading }: ProductListProps) => {
                 <button
                   data-test="add-to-cart"
                   onClick={() => dispatch(addToCart(cartPayloadForProduct(product)))}
-                  className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
+                  className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
                 >
                   Add to cart
                 </button>

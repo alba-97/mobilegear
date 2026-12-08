@@ -129,4 +129,75 @@ describe("Navbar", () => {
     fireEvent.click(screen.getByTestId("logout-link"));
     expect(mockNavigate).toHaveBeenCalledWith("/login");
   });
+
+  it("gives the cart and wishlist icon links accessible names", () => {
+    renderWith(null, [
+      {
+        id: 1,
+        name: "P",
+        description: "",
+        img: "",
+        price: 10,
+        category: "",
+        stock: 5,
+        quantity: 2,
+      },
+    ]);
+
+    expect(screen.getByTestId("cart-link")).toHaveAccessibleName("Cart, 1 item");
+    expect(screen.getByTestId("wishlist-link")).toHaveAccessibleName("Wishlist");
+  });
+
+  it("shows the mobile menu toggle but keeps the panel content unmounted while closed", () => {
+    renderWith();
+
+    const toggle = screen.getByTestId("mobile-menu-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-controls", "mobile-menu");
+    expect(toggle).toHaveAccessibleName("Open menu");
+    expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
+    expect(screen.queryByTestId("mobile-login-link")).not.toBeInTheDocument();
+  });
+
+  it("opens the mobile menu for guests and closes it with Escape", () => {
+    renderWith();
+
+    const toggle = screen.getByTestId("mobile-menu-toggle");
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("Close menu");
+    expect(screen.getByTestId("mobile-menu")).not.toHaveAttribute("hidden");
+    expect(screen.getByTestId("mobile-products-link")).toHaveAttribute("href", "/products");
+    expect(screen.getByTestId("mobile-compare-link")).toHaveAttribute("href", "/compare");
+    expect(screen.getByTestId("mobile-login-link")).toHaveAttribute("href", "/login");
+    expect(screen.getByTestId("mobile-register-link")).toHaveAttribute("href", "/register");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
+    expect(screen.queryByTestId("mobile-login-link")).not.toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+  });
+
+  it("shows authenticated navigation in the mobile menu and logs out", () => {
+    renderWith(user);
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+
+    expect(screen.getByTestId("mobile-orders-link")).toHaveAttribute("href", "/orders");
+    expect(screen.getByTestId("mobile-wishlist-link")).toHaveAttribute("href", "/wishlist");
+    expect(screen.getByTestId("mobile-returns-link")).toHaveAttribute("href", "/returns");
+    expect(screen.getByTestId("mobile-profile-link")).toHaveAttribute("href", "/profile");
+    expect(screen.queryByTestId("mobile-dashboard-link")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("mobile-logout-link"));
+    expect(mockNavigate).toHaveBeenCalledWith("/login");
+  });
+
+  it("shows the dashboard entry to admins in the mobile menu", () => {
+    renderWith(admin);
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+
+    expect(screen.getByTestId("mobile-dashboard-link")).toHaveAttribute("href", "/admin/orders");
+  });
 });

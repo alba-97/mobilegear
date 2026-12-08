@@ -15,9 +15,9 @@ const expectedLinks: Array<[string, string]> = [
   ["My returns", "/returns"],
   ["Wishlist", "/wishlist"],
   ["Shipping & returns", "/shipping-returns"],
-  ["Contact Us", "mailto:support@mobilegear.store"],
+  ["Contact Us", "/contact"],
   ["About MobileGear", "/about"],
-  ["Contact", "mailto:support@mobilegear.store"],
+  ["Contact", "/contact"],
   ["Privacy Policy", "/privacy"],
   ["Terms of Service", "/terms"],
   ["Returns Policy", "/shipping-returns#returns"],
@@ -60,17 +60,11 @@ describe("Footer", () => {
     }
   });
 
-  it("links the contact hooks to the support mailbox", () => {
+  it("links the contact hooks to the contact page", () => {
     render(<Footer />);
 
-    expect(screen.getByTestId("footer-contact")).toHaveAttribute(
-      "href",
-      "mailto:support@mobilegear.store",
-    );
-    expect(screen.getByRole("link", { name: "Contact" })).toHaveAttribute(
-      "href",
-      "mailto:support@mobilegear.store",
-    );
+    expect(screen.getByTestId("footer-contact")).toHaveAttribute("href", "/contact");
+    expect(screen.getByRole("link", { name: "Contact" })).toHaveAttribute("href", "/contact");
   });
 
   it("renders payment marks as an accessible list", () => {

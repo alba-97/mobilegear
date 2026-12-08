@@ -41,7 +41,7 @@ export default function PrivacyPage() {
             Questions about privacy can be sent to{" "}
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
-              className="text-[#FF4500] hover:text-[#FF6B47] transition-colors"
+              className="text-[#FF4500] underline underline-offset-2 hover:text-[#FF6B47] transition-colors"
             >
               {SUPPORT_EMAIL}
             </a>

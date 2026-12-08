@@ -105,7 +105,7 @@ const Checkout: React.FC = () => {
         <Link
           href="/cart"
           data-test="back-to-cart"
-          className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-sm px-5 py-2.5 rounded-lg"
+          className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-body text-sm px-5 py-2.5 rounded-lg"
         >
           Back to cart
         </Link>
@@ -272,7 +272,7 @@ const Checkout: React.FC = () => {
             <button
               data-test="save-address"
               type="submit"
-              className="w-full bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase py-3.5 rounded-lg transition-colors"
+              className="w-full bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase py-3.5 rounded-lg transition-colors"
             >
               {mounted && shippingAddress ? "Update address" : "Save address"}
             </button>
@@ -310,7 +310,7 @@ const Checkout: React.FC = () => {
                     <span className="block text-[#F0EEFF] font-body text-sm font-semibold">
                       {method.label}
                     </span>
-                    <span className="block text-[#7A7A8C] font-body text-xs">
+                    <span className="block text-[#9B9BAD] font-body text-xs">
                       {method.description} · {method.eta}
                     </span>
                   </span>
@@ -324,7 +324,7 @@ const Checkout: React.FC = () => {
         </div>
 
         {!user && mounted && !guestEmailValid && (
-          <p data-test="guest-email-hint" className="text-sm text-[#7A7A8C] font-body">
+          <p data-test="guest-email-hint" className="text-sm text-[#9B9BAD] font-body">
             Enter a valid email address and save your address to continue to payment.
           </p>
         )}
@@ -360,7 +360,7 @@ const Checkout: React.FC = () => {
                         — {variantLabel}
                       </span>
                     ) : null}{" "}
-                    <span className="text-[#7A7A8C]">× {item.quantity}</span>
+                    <span className="text-[#9B9BAD]">× {item.quantity}</span>
                   </span>
                   <span className="font-medium">${(item.price * item.quantity).toFixed(2)}</span>
                 </div>

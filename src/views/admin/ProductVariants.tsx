@@ -11,7 +11,7 @@ import { variantService } from "../../services/variant.service";
 const inputClass =
   "w-full bg-[#09090F] border border-[#252535] text-[#F0EEFF] rounded-lg px-4 py-2.5 font-body text-sm focus:outline-none focus:border-[#FF4500] transition-colors placeholder-[#3A3A4A]";
 const labelClass =
-  "block text-xs font-body font-medium text-[#7A7A8C] uppercase tracking-wider mb-1.5";
+  "block text-xs font-body font-medium text-[#9B9BAD] uppercase tracking-wider mb-1.5";
 
 interface VariantForm {
   name: string;
@@ -142,7 +142,7 @@ const ProductVariants: React.FC<{ productId: string }> = ({ productId }) => {
         <div>
           <Link
             href="/admin/products"
-            className="text-[#7A7A8C] hover:text-[#F0EEFF] font-body text-sm transition-colors"
+            className="text-[#9B9BAD] hover:text-[#F0EEFF] font-body text-sm transition-colors"
           >
             ← Products
           </Link>
@@ -152,7 +152,7 @@ const ProductVariants: React.FC<{ productId: string }> = ({ productId }) => {
           >
             Product Variants
           </h1>
-          <p className="text-[#7A7A8C] font-body text-sm mt-1">Product #{productId}</p>
+          <p className="text-[#9B9BAD] font-body text-sm mt-1">Product #{productId}</p>
         </div>
         <button
           type="button"
@@ -173,7 +173,7 @@ const ProductVariants: React.FC<{ productId: string }> = ({ productId }) => {
           <button
             type="button"
             onClick={load}
-            className="mt-2 bg-[#FF4500] hover:bg-[#FF6B47] text-white text-xs font-body px-4 py-2 rounded-lg"
+            className="mt-2 bg-[#C2410C] hover:bg-[#A9350A] text-white text-xs font-body px-4 py-2 rounded-lg"
           >
             Retry
           </button>
@@ -267,7 +267,7 @@ const ProductVariants: React.FC<{ productId: string }> = ({ productId }) => {
           </div>
 
           {variants.length === 1 && (
-            <p data-test="variants-simple-note" className="text-[#7A7A8C] font-body text-sm mb-6">
+            <p data-test="variants-simple-note" className="text-[#9B9BAD] font-body text-sm mb-6">
               This product has a single variant. Editing it is equivalent to editing the product.
             </p>
           )}
@@ -394,7 +394,7 @@ const ProductVariants: React.FC<{ productId: string }> = ({ productId }) => {
                 data-test="save-variant"
                 type="submit"
                 disabled={saving}
-                className="bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-50 text-white font-display font-bold text-sm tracking-widest uppercase px-6 py-3 rounded-lg transition-colors"
+                className="bg-[#C2410C] hover:bg-[#A9350A] disabled:opacity-50 text-white font-display font-bold text-sm tracking-widest uppercase px-6 py-3 rounded-lg transition-colors"
               >
                 {editingId === null ? "Add Variant" : "Save Variant"}
               </button>

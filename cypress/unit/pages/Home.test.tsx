@@ -102,6 +102,14 @@ describe("Home", () => {
     expect(screen.getByTestId("hero-subtitle")).toBeInTheDocument();
   });
 
+  it("fits the hero heading on mobile and only scales it from md up", () => {
+    renderWith();
+    const heading = screen.getByTestId("hero-heading");
+    expect(heading.getAttribute("style") ?? "").not.toMatch(/scaleX|scale\(/);
+    const scaled = heading.firstElementChild;
+    expect(scaled?.className).toContain("md:scale-x-125");
+  });
+
   it("renders category section", () => {
     renderWith();
     expect(screen.getByTestId("category-heading")).toBeInTheDocument();

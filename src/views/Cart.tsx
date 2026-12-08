@@ -68,13 +68,13 @@ const Cart: React.FC = () => {
         <Spinner />
       ) : items.length === 0 ? (
         <div className="text-center">
-          <p data-test="empty-cart" className="text-xl text-[#7A7A8C] mb-4">
+          <p data-test="empty-cart" className="text-xl text-[#9B9BAD] mb-4">
             Your cart is empty
           </p>
           <Link
             href="/products"
             data-test="continue-shopping"
-            className="bg-[#FF4500] text-white hover:text-white px-6 py-3 rounded hover:bg-[#FF6B47]"
+            className="bg-[#C2410C] text-white hover:text-white px-6 py-3 rounded hover:bg-[#A9350A]"
           >
             Continue Shopping
           </Link>
@@ -110,7 +110,7 @@ const Cart: React.FC = () => {
                         {variantLabel}
                       </p>
                     )}
-                    <p data-test="product-price" className="text-[#7A7A8C]">
+                    <p data-test="product-price" className="text-[#9B9BAD]">
                       ${item.price.toFixed(2)}
                     </p>
                     {item.stock <= 0 ? (
@@ -184,7 +184,7 @@ const Cart: React.FC = () => {
             <button
               data-test="checkout-btn"
               onClick={handleCheckout}
-              className="w-full bg-[#FF4500] text-white py-3 rounded hover:bg-[#FF6B47]"
+              className="w-full bg-[#C2410C] text-white py-3 rounded hover:bg-[#A9350A]"
             >
               Proceed to Checkout
             </button>
@@ -192,7 +192,7 @@ const Cart: React.FC = () => {
             <button
               data-test="clear-cart-btn"
               onClick={() => dispatch(clearCart())}
-              className="w-full mt-2 bg-red-500 text-white py-3 rounded hover:bg-red-600"
+              className="w-full mt-2 bg-red-600 text-white py-3 rounded hover:bg-red-700"
             >
               Clear Cart
             </button>

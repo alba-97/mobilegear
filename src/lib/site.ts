@@ -42,14 +42,14 @@ export const FOOTER_SECTIONS: FooterSection[] = [
       { label: "My returns", href: "/returns" },
       { label: "Wishlist", href: "/wishlist" },
       { label: "Shipping & returns", href: "/shipping-returns" },
-      { label: "Contact Us", href: `mailto:${SUPPORT_EMAIL}`, testId: "footer-contact" },
+      { label: "Contact Us", href: "/contact", testId: "footer-contact" },
     ],
   },
   {
     heading: "Company",
     links: [
       { label: "About MobileGear", href: "/about" },
-      { label: "Contact", href: `mailto:${SUPPORT_EMAIL}` },
+      { label: "Contact", href: "/contact" },
     ],
   },
   {

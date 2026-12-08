@@ -106,12 +106,12 @@ const Register: React.FC = () => {
           >
             Create account
           </h1>
-          <p className="mt-2 text-[#7A7A8C] font-body">
+          <p className="mt-2 text-[#9B9BAD] font-body">
             Already have an account?{" "}
             <Link
               href="/login"
               data-test="sign-in-link"
-              className="text-[#FF4500] hover:text-[#FF6B47] transition-colors"
+              className="text-[#FF4500] underline underline-offset-2 hover:text-[#FF6B47] transition-colors"
             >
               Sign in here
             </Link>
@@ -187,7 +187,7 @@ const Register: React.FC = () => {
             type="submit"
             disabled={isLoading || formik.isSubmitting}
             whileTap={{ scale: 0.98 }}
-            className="w-full bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-50 disabled:cursor-not-allowed text-white font-display font-bold text-sm tracking-widest uppercase py-4 rounded-lg transition-colors mt-2"
+            className="w-full bg-[#C2410C] hover:bg-[#A9350A] disabled:opacity-50 disabled:cursor-not-allowed text-white font-display font-bold text-sm tracking-widest uppercase py-4 rounded-lg transition-colors mt-2"
           >
             {isLoading ? "Creating account..." : "Create account"}
           </motion.button>

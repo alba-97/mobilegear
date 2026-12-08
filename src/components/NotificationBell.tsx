@@ -36,13 +36,13 @@ const NotificationBell: React.FC = () => {
         type="button"
         onClick={() => setOpen(!open)}
         aria-label="Notifications"
-        className="relative text-[#7A7A8C] hover:text-[#F0EEFF] transition-colors text-xl"
+        className="relative text-[#9B9BAD] hover:text-[#F0EEFF] transition-colors text-xl"
       >
         🔔
         {unread > 0 && (
           <span
             data-test="notification-badge"
-            className="absolute -top-2 -right-2 bg-[#FF4500] text-white rounded-full min-w-4 h-4 px-0.5 flex items-center justify-center text-[10px] font-bold font-body"
+            className="absolute -top-2 -right-2 bg-[#C2410C] text-white rounded-full min-w-4 h-4 px-0.5 flex items-center justify-center text-[10px] font-bold font-body"
           >
             {unread > 9 ? "9+" : unread}
           </span>
@@ -56,7 +56,7 @@ const NotificationBell: React.FC = () => {
           {recent.length === 0 && (
             <p
               data-test="notification-empty"
-              className="px-4 py-4 text-sm text-[#7A7A8C] font-body"
+              className="px-4 py-4 text-sm text-[#9B9BAD] font-body"
             >
               No notifications yet.
             </p>
@@ -79,7 +79,7 @@ const NotificationBell: React.FC = () => {
                 <span className="block text-sm text-[#F0EEFF] font-body font-medium line-clamp-1">
                   {item.title}
                 </span>
-                <span className="block text-xs text-[#7A7A8C] font-body line-clamp-1">
+                <span className="block text-xs text-[#9B9BAD] font-body line-clamp-1">
                   {item.body}
                 </span>
               </span>

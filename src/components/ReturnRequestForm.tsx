@@ -99,12 +99,12 @@ const ReturnRequestForm: React.FC<{ order: Order; onDone: () => void }> = ({ ord
                 <span className="text-[#F0EEFF] font-body text-sm">
                   {line.name}
                   {line.variantLabel ? (
-                    <span data-test="return-item-variant" className="text-[#7A7A8C]">
+                    <span data-test="return-item-variant" className="text-[#9B9BAD]">
                       {" "}
                       — {line.variantLabel}
                     </span>
                   ) : null}{" "}
-                  <span className="text-[#7A7A8C]">× {line.quantity}</span>
+                  <span className="text-[#9B9BAD]">× {line.quantity}</span>
                 </span>
               </span>
               {checked && (
@@ -127,7 +127,7 @@ const ReturnRequestForm: React.FC<{ order: Order; onDone: () => void }> = ({ ord
       <div>
         <label
           htmlFor="return-reason"
-          className="block text-xs font-medium text-[#7A7A8C] mb-1.5 font-body uppercase tracking-wider"
+          className="block text-xs font-medium text-[#9B9BAD] mb-1.5 font-body uppercase tracking-wider"
         >
           Reason
         </label>
@@ -152,7 +152,7 @@ const ReturnRequestForm: React.FC<{ order: Order; onDone: () => void }> = ({ ord
         data-test="return-submit"
         type="submit"
         disabled={sending}
-        className="w-full bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-50 text-white font-display font-bold text-sm tracking-widest uppercase py-3 rounded-lg transition-colors"
+        className="w-full bg-[#C2410C] hover:bg-[#A9350A] disabled:opacity-50 text-white font-display font-bold text-sm tracking-widest uppercase py-3 rounded-lg transition-colors"
       >
         {sending ? "Sending..." : "Request return"}
       </button>

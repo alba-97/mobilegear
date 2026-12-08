@@ -31,14 +31,14 @@ const WishlistButton: React.FC<{ productId: number }> = ({ productId }) => {
       data-active={active}
       type="button"
       onClick={handleClick}
-      aria-label={active ? "Remove from wishlist" : "Add to wishlist"}
+      aria-label={active ? "Saved to wishlist" : "Save to wishlist"}
       className={`font-body text-xs font-semibold px-3 py-2 rounded-lg border transition-colors ${
         active
           ? "bg-[#FF4500]/10 border-[#FF4500]/40 text-[#FF4500]"
           : "bg-[#1E1E2C] border-[#252535] text-[#9B9BAD] hover:border-[#FF4500]/40 hover:text-[#F0EEFF]"
       }`}
     >
-      {active ? "♥ Saved" : "♡ Save"}
+      <span aria-hidden="true">{active ? "♥" : "♡"}</span> {active ? "Saved" : "Save"}
     </button>
   );
 };

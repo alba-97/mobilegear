@@ -45,9 +45,9 @@ const OrderTimeline: React.FC<{ events: TimelineEvent[]; trackingRef?: string }>
             <div className="pb-4">
               <p className="text-[#F0EEFF] font-body text-sm font-medium capitalize">
                 {event.status}
-                {event.note && <span className="text-[#7A7A8C] font-normal"> - {event.note}</span>}
+                {event.note && <span className="text-[#9B9BAD] font-normal"> - {event.note}</span>}
               </p>
-              <p className="text-[#7A7A8C] font-body text-xs mt-0.5">
+              <p className="text-[#9B9BAD] font-body text-xs mt-0.5">
                 {new Date(event.createdAt).toLocaleString()}
               </p>
             </div>

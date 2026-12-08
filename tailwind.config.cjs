@@ -20,7 +20,7 @@ module.exports = {
           dim: "rgba(255,69,0,0.15)",
         },
         ink: "#F0EEFF",
-        muted: "#7A7A8C",
+        muted: "#9B9BAD",
         border: "#252535",
       },
     },
