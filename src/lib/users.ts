@@ -42,6 +42,9 @@ export function toUserJson(row: Pick<UserDoc, "_id" | "email" | "first_name" | "
 }
 
 export async function findUserByEmail(email: string): Promise<UserDoc | null> {
+  // Never let a non-string (e.g. a JSON object like {"$ne": null}) become a
+  // Mongo filter value: this is an unauthenticated input path.
+  if (typeof email !== "string" || email.trim().length === 0) return null;
   const db = await getDb();
   return db.collection<UserDoc>("users").findOne({ email });
 }
@@ -58,6 +61,15 @@ export async function createUser(input: {
   firstName: string;
   lastName: string;
 }): Promise<UserJson> {
+  if (
+    typeof input.email !== "string" ||
+    typeof input.password !== "string" ||
+    typeof input.firstName !== "string" ||
+    typeof input.lastName !== "string" ||
+    input.email.trim().length === 0
+  ) {
+    throw new ShopError(400, "Missing required fields");
+  }
   const db = await getDb();
   const now = new Date().toISOString();
   const _id = await nextId("users");

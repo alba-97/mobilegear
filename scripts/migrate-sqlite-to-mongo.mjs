@@ -7,6 +7,7 @@ import {
   ensureIndexes,
   clearCollections,
   requireUri,
+  syncCounters,
 } from "./mongo-common.mjs";
 
 /**
@@ -240,10 +241,20 @@ export async function migrateSqliteToMongo({
         imported += 1;
         if (typeof doc._id === "number" && doc._id > maxId) maxId = doc._id;
       }
-      if (maxId > 0) {
+      // Raise the counter to the highest id in the *target* collection too, so a
+      // non-wipe import into an existing database cannot collide with later inserts.
+      const top = await db
+        .collection(table)
+        .find({}, { projection: { _id: 1 } })
+        .sort({ _id: -1 })
+        .limit(1)
+        .next();
+      const targetMax = top && typeof top._id === "number" ? top._id : 0;
+      const counterMax = Math.max(maxId, targetMax);
+      if (counterMax > 0) {
         await db
           .collection("counters")
-          .updateOne({ _id: table }, { $max: { seq: maxId } }, { upsert: true });
+          .updateOne({ _id: table }, { $max: { seq: counterMax } }, { upsert: true });
       }
       const mongo = await db.collection(table).countDocuments();
       summary[table] = { read: rows.length, imported, mongo };
@@ -255,6 +266,7 @@ export async function migrateSqliteToMongo({
 
     const added = await ensureDefaultVariants(db);
     if (added > 0) console.log(`Added ${added} default variant(s) for legacy products.`);
+    await syncCounters(db);
     console.log(`Migration complete into ${databaseName ?? dbName()}.`);
     return summary;
   } finally {

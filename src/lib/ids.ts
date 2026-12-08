@@ -29,7 +29,12 @@ async function incrementCounter(
       { $inc: { seq: amount } },
       { upsert: true, returnDocument: "after", session },
     );
-  return result?.seq ?? amount;
+  // Never fabricate an id: a missing counter document would hand out a
+  // duplicate (`1`) and break the "ids never repeat" invariant.
+  if (!result || typeof result.seq !== "number") {
+    throw new Error(`Failed to allocate an id for ${collection}`);
+  }
+  return result.seq;
 }
 
 export async function nextId(collection: string, session?: ClientSession): Promise<number> {

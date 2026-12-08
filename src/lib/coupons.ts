@@ -65,7 +65,7 @@ export interface CouponInput {
 }
 
 function validateInput(input: CouponInput): void {
-  if (!input.code || input.code.trim().length < 3)
+  if (typeof input.code !== "string" || !input.code || input.code.trim().length < 3)
     throw new ShopError(400, "Code must be at least 3 characters");
   if (!["percent", "fixed", "freeship"].includes(input.kind))
     throw new ShopError(400, "Invalid coupon kind");
@@ -222,6 +222,8 @@ export async function quoteDiscount(
   subtotal: number,
   now = new Date(),
 ): Promise<DiscountQuote> {
+  // A JSON object must not reach `code.trim()` or the filter below.
+  if (typeof code !== "string") throw new ShopError(400, "Invalid coupon code");
   const db = await getDb();
   const row = await db
     .collection<CouponDoc>("coupons")
@@ -241,6 +243,7 @@ export async function quoteDiscount(
 }
 
 export async function consumeCoupon(code: string, session?: ClientSession): Promise<void> {
+  if (typeof code !== "string") throw new ShopError(400, "Invalid coupon code");
   const db = await getDb();
   await db
     .collection<CouponDoc>("coupons")

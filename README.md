@@ -61,7 +61,7 @@ on boot; run the one-off command above once. `PAYMENTS_PROVIDER` stays `mock`.
 | `npm run typecheck` | `tsc --noEmit` (app + tests) |
 | `npm run lint` | ESLint (flat config) |
 | `npm run format` / `format:check` | Prettier write / check |
-| `npm run test:unit` | Vitest unit suite (`cypress/unit`, 676+ tests) |
+| `npm run test:unit` | Vitest unit suite (`cypress/unit`, 680+ tests) |
 | `npm run test:e2e:run` | Cypress e2e (26 specs, needs the app on :3000) |
 | `node scripts/fetch-images.cjs`   | One-off download of product images into `public/products` |
 

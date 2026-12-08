@@ -4,7 +4,7 @@ import * as products from "@/lib/products";
 import * as variants from "@/lib/variants";
 import * as orders from "@/lib/orders";
 import * as returns from "@/lib/returns";
-import { closeDatabase, insertDoc, resetDatabase, updateDoc } from "../../support/mongo";
+import { closeDatabase, countDocs, insertDoc, resetDatabase, updateDoc } from "../../support/mongo";
 
 const TS = "2026-01-01T00:00:00.000Z";
 
@@ -181,5 +181,56 @@ describe("return restock by variant", () => {
 
     expect((await variants.getVariant(defaultVariant.id))?.stock).toBe(5);
     expect((await products.getProduct(product.id))?.stock).toBe(5);
+  });
+
+  it("is idempotent on a duplicate refund without a second restock", async () => {
+    const product = await buildProduct("Phone", 100, 5);
+    const defaultVariant = product.variants[0];
+    const order = await orders.createOrder(
+      userId,
+      orderPayload([{ productId: product.id, variantId: defaultVariant.id, quantity: 2 }], 200),
+    );
+    await orders.updateOrderStatus(order.id, "delivered");
+    const request = await returns.requestReturn(order.id, userId, {
+      items: [{ productId: product.id, variantId: defaultVariant.id, quantity: 1 }],
+      reason: "Refund me once please",
+    });
+    await returns.decideReturn(request.id, "approved");
+    const first = await returns.decideReturn(request.id, "refunded");
+    expect(first?.status).toBe("refunded");
+    const title = `Return #${request.id} refunded`;
+    expect(await countDocs("notifications", { title })).toBe(1);
+
+    const second = await returns.decideReturn(request.id, "refunded");
+
+    expect(second).toMatchObject({ id: request.id, status: "refunded" });
+    expect((await variants.getVariant(defaultVariant.id))?.stock).toBe(4);
+    expect((await products.getProduct(product.id))?.stock).toBe(4);
+    expect(await countDocs("notifications", { title })).toBe(1);
+  });
+
+  it("restocks once when two refunds race", async () => {
+    const product = await buildProduct("Phone", 100, 5);
+    const defaultVariant = product.variants[0];
+    const order = await orders.createOrder(
+      userId,
+      orderPayload([{ productId: product.id, variantId: defaultVariant.id, quantity: 2 }], 200),
+    );
+    await orders.updateOrderStatus(order.id, "delivered");
+    const request = await returns.requestReturn(order.id, userId, {
+      items: [{ productId: product.id, variantId: defaultVariant.id, quantity: 1 }],
+      reason: "Two refund clicks at once",
+    });
+    await returns.decideReturn(request.id, "approved");
+
+    const results = await Promise.all([
+      returns.decideReturn(request.id, "refunded"),
+      returns.decideReturn(request.id, "refunded"),
+    ]);
+
+    expect(results.map((entry) => entry?.status)).toEqual(["refunded", "refunded"]);
+    expect((await variants.getVariant(defaultVariant.id))?.stock).toBe(4);
+    expect((await products.getProduct(product.id))?.stock).toBe(4);
+    expect(await countDocs("notifications", { title: `Return #${request.id} refunded` })).toBe(1);
   });
 });

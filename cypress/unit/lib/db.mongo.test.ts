@@ -115,7 +115,7 @@ describe("Mongo connection foundation", () => {
     expect(assembled?.items).toHaveLength(1);
   });
 
-  it("rolls back an aborted transaction with no order, lines or stock change", async () => {
+  it("rejects an over-stock order before writing anything", async () => {
     const productId = await makeProduct(10, 3);
 
     await expect(
@@ -136,6 +136,47 @@ describe("Mongo connection foundation", () => {
     expect(await countDocs("order_events")).toBe(0);
     const product = await findDoc<{ stock: number }>("products", { _id: productId });
     expect(product?.stock).toBe(3);
+  });
+
+  it("lets exactly one of two racing checkouts win the last unit", async () => {
+    const productId = await makeProduct(10, 1);
+    const payload = (email: string) => ({
+      items: [{ productId, quantity: 1 }],
+      totalAmount: 10,
+      paymentIntentId: `pi_${email}`,
+      shippingAddress: address,
+    });
+
+    const results = await Promise.allSettled([
+      orders.createOrder({ userId: null, guestEmail: "first@example.com" }, payload("first")),
+      orders.createOrder({ userId: null, guestEmail: "second@example.com" }, payload("second")),
+    ]);
+
+    const fulfilled = results.filter(
+      (result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof orders.createOrder>>> =>
+        result.status === "fulfilled",
+    );
+    const rejected = results.filter(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toMatchObject({
+      status: 400,
+      message: `Insufficient stock for product ${productId}`,
+    });
+
+    // The losing transaction must leave no partial order behind.
+    expect(await countDocs("orders")).toBe(1);
+    expect(await countDocs("shipping_addresses")).toBe(1);
+    expect(await countDocs("cart_items")).toBe(1);
+    expect(await countDocs("order_events")).toBe(1);
+    const variant = await findDoc<{ stock: number }>("product_variants", {
+      product_id: productId,
+    });
+    expect(variant?.stock).toBe(0);
+    const product = await findDoc<{ stock: number }>("products", { _id: productId });
+    expect(product?.stock).toBe(0);
   });
 
   it("rolls back raw writes that throw inside withTransaction", async () => {

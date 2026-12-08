@@ -8,6 +8,13 @@ export async function POST(request: NextRequest) {
     email?: string;
     password?: string;
   } | null;
+  // Reject non-string credentials before they can reach a Mongo filter or bcrypt.
+  if (
+    (body?.email !== undefined && typeof body.email !== "string") ||
+    (body?.password !== undefined && typeof body.password !== "string")
+  ) {
+    return NextResponse.json({ message: "Invalid credentials" }, { status: 400 });
+  }
   const user = body?.email ? await findUserByEmail(body.email) : null;
   if (!user || !body?.password) {
     return NextResponse.json({ message: "Invalid credentials" }, { status: 401 });
