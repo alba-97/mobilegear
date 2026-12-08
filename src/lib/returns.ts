@@ -1,12 +1,17 @@
+export { RETURN_WINDOW_DAYS } from "./site";
+
 import { getDb } from "./db";
 import { ShopError, assembleOrder } from "./orders";
 import { notify } from "./notifications";
+import { defaultVariant, restockVariant } from "./variants";
 
 export type ReturnStatus = "requested" | "approved" | "rejected" | "refunded";
 
 export interface ReturnItem {
   productId: number;
   productName: string;
+  variantId?: number;
+  variantLabel?: string;
   quantity: number;
   price: number;
 }
@@ -87,8 +92,12 @@ export function listReturns(userId?: number, status?: string): ReturnJson[] {
 }
 
 export interface ReturnRequestInput {
-  items: Array<{ productId: number; quantity: number }>;
+  items: Array<{ productId: number; variantId?: number; quantity: number }>;
   reason: string;
+}
+
+function lineKey(productId: number, variantId?: number | null): string {
+  return `${productId}:${variantId ?? 0}`;
 }
 
 const RETURNABLE = ["completed", "delivered"];
@@ -115,24 +124,54 @@ export function requestReturn(
     .all(orderId) as unknown as Array<{
     items: string;
   }>;
-  const returnedQty: Record<number, number> = {};
+  const returnedQty: Record<string, number> = {};
   for (const row of existing) {
     for (const item of parseItems(row.items)) {
-      returnedQty[item.productId] = (returnedQty[item.productId] ?? 0) + item.quantity;
+      const key = lineKey(item.productId, item.variantId);
+      returnedQty[key] = (returnedQty[key] ?? 0) + item.quantity;
+    }
+  }
+
+  // Aggregate duplicate entries in the same request before checking quantities.
+  const requested = new Map<string, { productId: number; variantId?: number; quantity: number }>();
+  for (const item of input.items) {
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
+    }
+    const key = lineKey(item.productId, item.variantId);
+    const existing = requested.get(key);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      requested.set(key, {
+        productId: item.productId,
+        variantId: item.variantId,
+        quantity: item.quantity,
+      });
     }
   }
 
   const lines: ReturnItem[] = [];
-  for (const item of input.items) {
-    const ordered = order.items.find((entry) => entry.productId === item.productId);
+  for (const item of requested.values()) {
+    const ordered = order.items.find(
+      (entry) =>
+        entry.productId === item.productId &&
+        (item.variantId === undefined
+          ? (entry.variantId ?? null) === null
+          : entry.variantId === item.variantId),
+    );
     if (!ordered) throw new ShopError(400, `Product ${item.productId} is not in this order`);
-    const available = ordered.quantity - (returnedQty[item.productId] ?? 0);
+    const key = lineKey(item.productId, ordered.variantId);
+    const available = ordered.quantity - (returnedQty[key] ?? 0);
     if (!Number.isInteger(item.quantity) || item.quantity <= 0 || item.quantity > available) {
       throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
     }
     lines.push({
       productId: item.productId,
       productName: ordered.Product?.name ?? `Product #${item.productId}`,
+      ...(ordered.variantId !== null
+        ? { variantId: ordered.variantId, variantLabel: ordered.variantLabel }
+        : {}),
       quantity: item.quantity,
       price: ordered.price,
     });
@@ -181,11 +220,12 @@ export function decideReturn(id: number, status: ReturnStatus): ReturnJson | nul
   try {
     db.prepare("UPDATE returns SET status = ?, updated_at = ? WHERE id = ?").run(status, now, id);
     if (status === "refunded") {
-      const restock = db.prepare(
-        "UPDATE products SET stock = stock + ?, updated_at = ? WHERE id = ?",
-      );
       for (const item of parseItems(row.items)) {
-        restock.run(item.quantity, now, item.productId);
+        const variant =
+          item.variantId !== undefined && item.variantId !== null
+            ? item.variantId
+            : defaultVariant(item.productId)?.id;
+        if (variant !== undefined) restockVariant(variant, item.quantity, { transaction: false });
       }
       notify(
         row.user_id,

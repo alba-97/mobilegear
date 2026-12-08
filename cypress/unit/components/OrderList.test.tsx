@@ -127,4 +127,25 @@ describe("OrderList", () => {
     fireEvent.click(screen.getByTestId("sort-total"));
     expect(onSort).toHaveBeenCalledWith("total");
   });
+
+  it("flags a guest row with a badge and email", () => {
+    const guestOrder = {
+      ...mockOrders[0],
+      id: 6,
+      userId: null,
+      guestEmail: "guest@example.com",
+    };
+    render(
+      <OrderList orders={[...mockOrders, guestOrder]} onStatusChange={vi.fn()} onSort={vi.fn()} />,
+    );
+    expect(screen.getAllByTestId("guest-badge")).toHaveLength(1);
+    expect(screen.getByTestId("guest-badge")).toHaveTextContent("Guest");
+    expect(screen.getByTestId("guest-email")).toHaveTextContent("guest@example.com");
+  });
+
+  it("does not flag user orders as guest", () => {
+    render(<OrderList orders={mockOrders} onStatusChange={vi.fn()} onSort={vi.fn()} />);
+    expect(screen.queryByTestId("guest-badge")).toBeNull();
+    expect(screen.queryByTestId("guest-email")).toBeNull();
+  });
 });

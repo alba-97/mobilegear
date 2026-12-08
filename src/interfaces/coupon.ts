@@ -15,6 +15,14 @@ export interface Coupon {
   updatedAt: string;
 }
 
+export interface PublicCoupon {
+  code: string;
+  kind: CouponKind;
+  value: number;
+  minTotal: number;
+  endsAt: string;
+}
+
 export interface CouponInput {
   code: string;
   kind: CouponKind;

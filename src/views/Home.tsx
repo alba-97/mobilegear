@@ -9,6 +9,8 @@ import { fetchProducts } from "../store/slices/productSlice";
 import "react-multi-carousel/lib/styles.css";
 import FeaturedProducts from "../components/FeaturedProducts";
 import ProductList from "../components/ProductList";
+import TrustStrip from "../components/TrustStrip";
+import Deals from "../components/Deals";
 import { loadRecent, RecentProduct } from "../utils/recentlyViewed";
 
 const stagger: Variants = {
@@ -154,6 +156,8 @@ const Home: React.FC = () => {
         </motion.div>
       </section>
 
+      <TrustStrip />
+
       <section className="py-20 border-t border-[#252535]">
         <div className="container mx-auto px-6">
           <motion.h2
@@ -170,6 +174,8 @@ const Home: React.FC = () => {
           <FeaturedProducts />
         </div>
       </section>
+
+      <Deals />
 
       <section className="py-20 border-t border-[#252535]">
         <div className="container mx-auto px-6">

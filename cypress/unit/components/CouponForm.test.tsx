@@ -20,6 +20,7 @@ const createStore = (coupon: { code: string; discount: number; kind: "percent" }
         shippingAddress: null,
         coupon,
         shippingMethod: "standard",
+        guestEmail: "",
         success: false,
       },
     },

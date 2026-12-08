@@ -7,3 +7,11 @@ export const shippingAddressSchema = Yup.object({
   zipCode: Yup.string().required("ZIP code is required"),
   country: Yup.string().required("Country is required"),
 });
+
+export const guestCheckoutSchema = shippingAddressSchema.shape({
+  email: Yup.string()
+    .trim()
+    .required("Email is required")
+    .email("Enter a valid email address")
+    .max(254),
+});

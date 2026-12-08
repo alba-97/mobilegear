@@ -1,13 +1,16 @@
 import { getDb } from "./db";
 import { getProduct } from "./products";
+import { defaultVariant, getVariant, listVariants, recomputeProductStock } from "./variants";
 import { quoteDiscount, consumeCoupon } from "./coupons";
-import { notify, notifyAdmins } from "./notifications";
+import { notify, notifyAdmins, notifyOrderCancelled } from "./notifications";
 import { shippingMethod } from "./shipping";
 
 export interface OrderItemJson {
   id: number;
   orderId: number;
   productId: number;
+  variantId: number | null;
+  variantLabel: string;
   quantity: number;
   price: number;
   createdAt: string;
@@ -20,6 +23,17 @@ export interface OrderItemJson {
     category: string;
     stock: number;
     img: string;
+    variants?: Array<{
+      id: number;
+      productId: number;
+      name: string;
+      sku: string;
+      price: number;
+      stock: number;
+      img: string;
+      active: boolean;
+    }>;
+    defaultVariantId?: number | null;
   } | null;
 }
 
@@ -32,7 +46,7 @@ export interface OrderEventJson {
 
 export interface OrderJson {
   id: number;
-  userId: number;
+  userId: number | null;
   status: string;
   total: number;
   paymentIntentId: string;
@@ -42,6 +56,7 @@ export interface OrderJson {
   trackingRef: string;
   shippingMethod: string;
   shippingCost: number;
+  guestEmail?: string;
   createdAt: string;
   updatedAt: string;
   events: OrderEventJson[];
@@ -64,9 +79,20 @@ export class ShopError extends Error {
   }
 }
 
+const CANCELLABLE_STATUSES = ["pending", "processing"];
+const ORDER_STATUSES = ["pending", "processing", "shipped", "delivered", "cancelled", "completed"];
+const STATUS_TRANSITIONS: Record<string, string[]> = {
+  pending: ["processing", "shipped", "delivered", "cancelled"],
+  processing: ["shipped", "delivered", "cancelled"],
+  shipped: ["delivered"],
+  delivered: [],
+  cancelled: [],
+  completed: [],
+};
+
 interface OrderRow {
   id: number;
-  user_id: number;
+  user_id: number | null;
   status: string;
   total: number;
   payment_intent_id: string;
@@ -76,6 +102,7 @@ interface OrderRow {
   tracking_ref: string;
   shipping_method: string;
   shipping_cost: number;
+  guest_email: string;
   created_at: string;
   updated_at: string;
 }
@@ -115,6 +142,8 @@ export function assembleOrder(orderId: number): OrderJson | null {
     id: number;
     order_id: number;
     product_id: number;
+    variant_id: number | null;
+    variant_label: string;
     quantity: number;
     price: number;
     created_at: string;
@@ -145,6 +174,7 @@ export function assembleOrder(orderId: number): OrderJson | null {
     trackingRef: row.tracking_ref ?? "",
     shippingMethod: row.shipping_method ?? "standard",
     shippingCost: row.shipping_cost ?? 0,
+    ...(row.user_id === null ? { guestEmail: row.guest_email ?? "" } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     events: listOrderEvents(row.id),
@@ -154,6 +184,8 @@ export function assembleOrder(orderId: number): OrderJson | null {
         id: item.id,
         orderId: item.order_id,
         productId: item.product_id,
+        variantId: item.variant_id ?? null,
+        variantLabel: item.variant_label ?? "",
         quantity: item.quantity,
         price: item.price,
         createdAt: item.created_at,
@@ -167,6 +199,8 @@ export function assembleOrder(orderId: number): OrderJson | null {
               category: product.category,
               stock: product.stock,
               img: product.img,
+              variants: product.variants,
+              defaultVariantId: product.defaultVariantId,
             }
           : null,
       };
@@ -184,8 +218,119 @@ export function assembleOrder(orderId: number): OrderJson | null {
   };
 }
 
+export interface CheckoutItemInput {
+  productId: number;
+  variantId?: number | null;
+  quantity: number;
+  price?: number;
+}
+
+export interface ResolvedCheckoutItem {
+  productId: number;
+  productName: string;
+  variantId: number;
+  variantLabel: string;
+  quantity: number;
+  price: number;
+  subtotal: number;
+}
+
+/**
+ * Resolve each cart line against the database. The client price is ignored and
+ * a missing variantId only resolves when the product has exactly one active
+ * variant. Shared by payment-intent and order creation.
+ */
+const MAX_CHECKOUT_LINES = 100;
+
+export function resolveCheckoutItems(items: CheckoutItemInput[]): ResolvedCheckoutItem[] {
+  if (!items || !Array.isArray(items) || items.length === 0) {
+    throw new ShopError(400, "Invalid items array");
+  }
+  if (items.length > MAX_CHECKOUT_LINES) {
+    throw new ShopError(400, `Too many items (max ${MAX_CHECKOUT_LINES})`);
+  }
+
+  // Merge duplicate (product, variant) lines before checking stock, otherwise
+  // two lines of the same variant could each pass the check and oversell it.
+  const merged = new Map<
+    string,
+    {
+      productId: number;
+      productName: string;
+      variantId: number;
+      variantLabel: string;
+      price: number;
+      stock: number;
+      quantity: number;
+    }
+  >();
+
+  for (const raw of items) {
+    if (!raw || typeof raw !== "object") {
+      throw new ShopError(400, "Invalid items array");
+    }
+    const item = raw as CheckoutItemInput;
+    if (!Number.isInteger(item.productId) || item.productId <= 0) {
+      throw new ShopError(400, `Product with id ${item.productId} not found`);
+    }
+    const product = getProduct(item.productId);
+    if (!product) {
+      throw new ShopError(400, `Product with id ${item.productId} not found`);
+    }
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
+    }
+    let variant;
+    if (item.variantId !== undefined && item.variantId !== null) {
+      if (!Number.isInteger(item.variantId) || item.variantId <= 0) {
+        throw new ShopError(400, `Invalid variant for product ${item.productId}`);
+      }
+      variant = getVariant(item.variantId);
+      if (!variant || variant.productId !== item.productId) {
+        throw new ShopError(400, `Invalid variant for product ${item.productId}`);
+      }
+      if (!variant.active) throw new ShopError(400, "Variant is not available");
+    } else {
+      const active = listVariants(item.productId, { activeOnly: true });
+      if (active.length > 1) throw new ShopError(400, "Variant required");
+      if (active.length === 0) throw new ShopError(400, "Variant is not available");
+      variant = active[0];
+    }
+    const key = `${item.productId}:${variant.id}`;
+    const existing = merged.get(key);
+    if (existing) {
+      existing.quantity += item.quantity;
+    } else {
+      merged.set(key, {
+        productId: item.productId,
+        productName: product.name,
+        variantId: variant.id,
+        variantLabel: variant.name,
+        price: variant.price,
+        stock: variant.stock,
+        quantity: item.quantity,
+      });
+    }
+  }
+
+  return [...merged.values()].map((line) => {
+    if (line.stock < line.quantity) {
+      throw new ShopError(400, `Insufficient stock for product ${line.productId}`);
+    }
+    return {
+      productId: line.productId,
+      productName: line.productName,
+      variantId: line.variantId,
+      variantLabel: line.variantLabel,
+      quantity: line.quantity,
+      price: line.price,
+      subtotal: Math.round(line.price * line.quantity * 100) / 100,
+    };
+  });
+}
+
 export interface CreateOrderInput {
-  items: Array<{ productId: number; quantity: number; price?: number }>;
+  items: CheckoutItemInput[];
   totalAmount: number;
   paymentIntentId: string;
   couponCode?: string;
@@ -199,25 +344,48 @@ export interface CreateOrderInput {
   };
 }
 
-export function createOrder(userId: number, input: CreateOrderInput): OrderJson {
+export type OrderBuyer = { userId: number } | { userId: null; guestEmail: string };
+
+const GUEST_EMAIL_ERROR = "A valid email address is required for guest checkout";
+const ADDRESS_ERROR = "A complete shipping address is required";
+const ADDRESS_FIELDS = ["street", "city", "state", "zipCode", "country"] as const;
+
+export function normalizeGuestEmail(email: unknown): string | null {
+  if (typeof email !== "string") return null;
+  const normalized = email.trim().toLowerCase();
+  if (normalized.length === 0 || normalized.length > 254) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return null;
+  return normalized;
+}
+
+export function isCompleteShippingAddress(address: unknown): boolean {
+  if (!address || typeof address !== "object") return false;
+  const record = address as Record<string, unknown>;
+  return ADDRESS_FIELDS.every(
+    (field) => typeof record[field] === "string" && (record[field] as string).trim().length > 0,
+  );
+}
+
+export function createOrder(buyerInput: OrderBuyer | number, input: CreateOrderInput): OrderJson {
   const db = getDb();
+  // Accept a bare user id for call sites/tests written before guest checkout.
+  const buyer: OrderBuyer =
+    typeof buyerInput === "number" ? { userId: buyerInput } : buyerInput;
   if (!input.items || !Array.isArray(input.items) || input.items.length === 0) {
     throw new ShopError(400, "Invalid items array");
   }
-  for (const item of input.items) {
-    const product = getProduct(item.productId);
-    if (!product) throw new ShopError(400, `Product with id ${item.productId} not found`);
-    if (!item.quantity || item.quantity <= 0)
-      throw new ShopError(400, `Invalid quantity for product ${item.productId}`);
-    if (product.stock < item.quantity)
-      throw new ShopError(400, `Insufficient stock for product ${item.productId}`);
+  let guestEmail: string | null = null;
+  if (buyer.userId === null) {
+    guestEmail = normalizeGuestEmail(buyer.guestEmail);
+    if (!guestEmail) throw new ShopError(400, GUEST_EMAIL_ERROR);
   }
+  if (!isCompleteShippingAddress(input.shippingAddress)) {
+    throw new ShopError(400, ADDRESS_ERROR);
+  }
+  const lines = resolveCheckoutItems(input.items);
   const now = new Date().toISOString();
   const address = input.shippingAddress ?? {};
-  const subtotal = input.items.reduce((sum, item) => {
-    const product = getProduct(item.productId);
-    return sum + (product ? product.price * item.quantity : 0);
-  }, 0);
+  const subtotal = Math.round(lines.reduce((sum, line) => sum + line.subtotal, 0) * 100) / 100;
   let discount = 0;
   let couponCode = "";
   let couponKind = "";
@@ -230,7 +398,8 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
   const method = shippingMethod(input.shippingMethod);
   const shipCost = couponKind === "freeship" ? 0 : method.cost;
   const expectedTotal = Math.round((subtotal - discount + shipCost) * 100) / 100;
-  if (Math.abs(Number(input.totalAmount) - expectedTotal) > 0.01) {
+  const submittedTotal = Number(input.totalAmount);
+  if (!Number.isFinite(submittedTotal) || Math.abs(submittedTotal - expectedTotal) > 0.01) {
     throw new ShopError(400, "Order total does not match");
   }
   db.exec("BEGIN;");
@@ -253,10 +422,10 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
     const orderId = Number(
       db
         .prepare(
-          "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, shipping_method, shipping_cost, created_at, updated_at) VALUES (?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO orders (user_id, status, total, payment_intent_id, shipping_address_id, coupon_code, discount, shipping_method, shipping_cost, guest_email, created_at, updated_at) VALUES (?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .run(
-          userId,
+          buyer.userId,
           input.totalAmount,
           input.paymentIntentId ?? "",
           addressId,
@@ -264,45 +433,61 @@ export function createOrder(userId: number, input: CreateOrderInput): OrderJson 
           discount,
           method.id,
           shipCost,
+          guestEmail ?? "",
           now,
           now,
         ).lastInsertRowid,
     );
     const insertItem = db.prepare(
-      "INSERT INTO cart_items (order_id, product_id, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO cart_items (order_id, product_id, variant_id, variant_label, quantity, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
-    const decrement = db.prepare(
-      "UPDATE products SET stock = stock - ?, updated_at = ? WHERE id = ?",
+    const decrementVariant = db.prepare(
+      "UPDATE product_variants SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?",
     );
-    for (const item of input.items) {
-      const product = getProduct(item.productId);
-      if (!product) throw new ShopError(400, `Product with id ${item.productId} not found`);
-      insertItem.run(orderId, item.productId, item.quantity, product.price, now, now);
-      decrement.run(item.quantity, now, item.productId);
-      const after = getProduct(item.productId);
-      if (after && after.stock <= 5 && product.stock > 5) {
+    const touchedProducts = new Set<number>();
+    for (const line of lines) {
+      insertItem.run(
+        orderId,
+        line.productId,
+        line.variantId,
+        line.variantLabel,
+        line.quantity,
+        line.price,
+        now,
+        now,
+      );
+      const decrement = decrementVariant.run(line.quantity, now, line.variantId, line.quantity);
+      if (Number(decrement.changes) !== 1) {
+        throw new ShopError(400, `Insufficient stock for product ${line.productId}`);
+      }
+      touchedProducts.add(line.productId);
+      const after = getVariant(line.variantId);
+      if (after && after.stock <= 5 && after.stock + line.quantity > 5) {
         notifyAdmins(
           "stock_low",
-          `${product.name} is low on stock`,
-          `Only ${after.stock} left in inventory.`,
+          `${line.productName} — ${line.variantLabel} is low on stock`,
+          `Only ${after.stock} left for this variant.`,
           "/admin/inventory",
           now,
         );
       }
     }
+    for (const productId of touchedProducts) recomputeProductStock(productId);
     if (couponCode) consumeCoupon(couponCode);
-    logOrderEvent(orderId, "completed", couponCode ? `Coupon ${couponCode} applied` : "", now);
+    logOrderEvent(orderId, "pending", couponCode ? `Coupon ${couponCode} applied` : "", now);
     db.exec("COMMIT;");
     const created = assembleOrder(orderId);
     if (!created) throw new ShopError(500, "Failed to create order");
-    notify(
-      userId,
-      "order_placed",
-      `Order #${orderId} confirmed`,
-      `Total $${created.total.toFixed(2)}.`,
-      "/orders",
-      now,
-    );
+    if (buyer.userId !== null) {
+      notify(
+        buyer.userId,
+        "order_placed",
+        `Order #${orderId} confirmed`,
+        `Total $${created.total.toFixed(2)}.`,
+        "/orders",
+        now,
+      );
+    }
     return created;
   } catch (error) {
     db.exec("ROLLBACK;");
@@ -392,6 +577,8 @@ export function listOrders(query: OrderQuery): {
 }
 
 export function getOrderForUser(orderId: number, userId: number): OrderJson | null {
+  // Retained deliberately as the user-scoped read accessor (spec R1/R8); the
+  // token-aware GET /api/orders/[id] route uses getOrderById instead.
   const db = getDb();
   const row = db
     .prepare("SELECT * FROM orders WHERE id = ? AND user_id = ?")
@@ -400,11 +587,134 @@ export function getOrderForUser(orderId: number, userId: number): OrderJson | nu
   return assembleOrder(row.id);
 }
 
+export function getOrderById(orderId: number): OrderJson | null {
+  return assembleOrder(orderId);
+}
+
+function cancelOrderTransaction(
+  orderId: number,
+  expectedUserId: number | null,
+  note?: string,
+): OrderJson {
+  const db = getDb();
+  let transactionOpen = true;
+  const rollback = () => {
+    if (transactionOpen) {
+      db.exec("ROLLBACK;");
+      transactionOpen = false;
+    }
+  };
+
+  db.exec("BEGIN IMMEDIATE;");
+  try {
+    const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId) as unknown as
+      OrderRow | undefined;
+    if (!row || (expectedUserId !== null && row.user_id !== expectedUserId)) {
+      throw new ShopError(404, "Order not found");
+    }
+    if (row.status === "cancelled") {
+      rollback();
+      const current = assembleOrder(orderId);
+      if (!current) throw new ShopError(404, "Order not found");
+      return current;
+    }
+    if (!CANCELLABLE_STATUSES.includes(row.status)) {
+      throw new ShopError(409, "Order can no longer be cancelled");
+    }
+    const inFlight = db
+      .prepare(
+        "SELECT 1 AS found FROM returns WHERE order_id = ? AND status IN ('requested', 'approved') LIMIT 1",
+      )
+      .get(orderId);
+    if (inFlight) throw new ShopError(409, "A return is in progress for this order");
+
+    const now = new Date().toISOString();
+    const updated = db
+      .prepare(
+        "UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND status IN ('pending', 'processing')",
+      )
+      .run(now, orderId);
+    if (Number(updated.changes) !== 1) {
+      rollback();
+      const current = db
+        .prepare("SELECT status FROM orders WHERE id = ?")
+        .get(orderId) as unknown as { status: string } | undefined;
+      if (current?.status === "cancelled") {
+        const cancelled = assembleOrder(orderId);
+        if (cancelled) return cancelled;
+      }
+      throw new ShopError(409, "Order can no longer be cancelled");
+    }
+
+    const items = db
+      .prepare("SELECT product_id, variant_id, quantity FROM cart_items WHERE order_id = ?")
+      .all(orderId) as unknown as Array<{
+      product_id: number;
+      variant_id: number | null;
+      quantity: number;
+    }>;
+    const restockLegacy = db.prepare(
+      "UPDATE products SET stock = stock + ?, updated_at = ? WHERE id = ?",
+    );
+    const restockVariantRow = db.prepare(
+      "UPDATE product_variants SET stock = stock + ?, updated_at = ? WHERE id = ?",
+    );
+    for (const item of items) {
+      if (!Number.isInteger(item.quantity) || item.quantity <= 0) continue;
+      const variantId = item.variant_id ?? defaultVariant(item.product_id)?.id ?? null;
+      if (variantId === null) {
+        restockLegacy.run(item.quantity, now, item.product_id);
+        continue;
+      }
+      restockVariantRow.run(item.quantity, now, variantId);
+      recomputeProductStock(item.product_id);
+    }
+
+    const adminNote = expectedUserId === null ? (note ?? "").trim().slice(0, 500) : "";
+    const eventNote =
+      expectedUserId === null ? adminNote || "Cancelled by store" : "Cancelled by customer";
+    const notificationBody =
+      expectedUserId === null
+        ? adminNote || "Cancelled by the store."
+        : "You cancelled this order. Items are back in stock.";
+    logOrderEvent(orderId, "cancelled", eventNote, now);
+    notifyOrderCancelled(row.user_id, orderId, notificationBody, now);
+
+    db.exec("COMMIT;");
+    transactionOpen = false;
+    const result = assembleOrder(orderId);
+    if (!result) throw new ShopError(404, "Order not found");
+    return result;
+  } catch (error) {
+    rollback();
+    throw error;
+  }
+}
+
+export function cancelOrderForUser(orderId: number, userId: number, note?: string): OrderJson {
+  return cancelOrderTransaction(orderId, userId, note);
+}
+
+export function cancelOrderAsAdmin(orderId: number, note?: string): OrderJson {
+  return cancelOrderTransaction(orderId, null, note);
+}
+
 export function updateOrderStatus(orderId: number, status: string, note = ""): OrderJson | null {
   const db = getDb();
   const row = db.prepare("SELECT * FROM orders WHERE id = ?").get(orderId) as unknown as
     OrderRow | undefined;
   if (!row) return null;
+  if (!ORDER_STATUSES.includes(status)) {
+    throw new ShopError(400, `Unknown order status: ${status}`);
+  }
+  if (status === row.status) return assembleOrder(orderId);
+  if (status === "cancelled" && CANCELLABLE_STATUSES.includes(row.status)) {
+    return cancelOrderAsAdmin(orderId, note);
+  }
+  const allowed = STATUS_TRANSITIONS[row.status] ?? [];
+  if (!allowed.includes(status)) {
+    throw new ShopError(409, `Cannot move order from ${row.status} to ${status}`);
+  }
   const now = new Date().toISOString();
   let trackingRef = row.tracking_ref ?? "";
   if (status === "shipped" && !trackingRef) {
@@ -418,7 +728,7 @@ export function updateOrderStatus(orderId: number, status: string, note = ""): O
   );
   logOrderEvent(orderId, status, note, now);
   const updated = assembleOrder(orderId);
-  if (updated) {
+  if (updated && row.user_id !== null) {
     if (status === "shipped") {
       notify(
         row.user_id,
@@ -437,8 +747,6 @@ export function updateOrderStatus(orderId: number, status: string, note = ""): O
         "/orders",
         now,
       );
-    } else if (status === "cancelled") {
-      notify(row.user_id, "order_cancelled", `Order #${orderId} cancelled`, note, "/orders", now);
     }
   }
   return updated;

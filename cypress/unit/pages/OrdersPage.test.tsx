@@ -47,6 +47,8 @@ const createStore = (overrides: Record<string, unknown> = {}) =>
         currentOrder: null,
         isLoading: false,
         error: null,
+        isCancelling: false,
+        actionError: null,
         pagination: null,
         filters: defaultFilters,
         ...overrides,

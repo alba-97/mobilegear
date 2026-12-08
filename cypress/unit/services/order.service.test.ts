@@ -45,6 +45,28 @@ describe("orderService", () => {
       });
       expect(result).toEqual(mockOrder);
     });
+
+    it("returns the guest access token untouched", async () => {
+      const withToken = {
+        ...mockOrder,
+        userId: null,
+        guestEmail: "guest@example.com",
+        accessToken: "tok_123",
+      };
+      mockedAxios.post.mockResolvedValue({ data: withToken });
+
+      const result = await orderService.create({
+        items: mockOrder.items,
+        totalAmount: mockOrder.total,
+        paymentIntentId: "pi_123",
+        status: "completed",
+        guestEmail: "guest@example.com",
+        shippingAddress: mockOrder.shippingAddress,
+      });
+
+      expect(result.accessToken).toBe("tok_123");
+      expect(result.guestEmail).toBe("guest@example.com");
+    });
   });
 
   describe("getUserOrders", () => {
@@ -87,6 +109,21 @@ describe("orderService", () => {
     });
   });
 
+  describe("getGuestOrder", () => {
+    it("fetches a guest order with the token param", async () => {
+      const guestOrder = { ...mockOrder, userId: null, guestEmail: "guest@example.com" };
+      mockedAxios.get.mockResolvedValue({ data: guestOrder });
+
+      const result = await orderService.getGuestOrder(7, "tok");
+
+      expect(mockedAxios.get).toHaveBeenCalledWith(expect.stringContaining("/orders/7"), {
+        params: { token: "tok" },
+        withCredentials: true,
+      });
+      expect(result).toEqual(guestOrder);
+    });
+  });
+
   describe("updateStatus", () => {
     it("updates order status", async () => {
       const updated = { ...mockOrder, status: "shipped" as const };
@@ -100,6 +137,20 @@ describe("orderService", () => {
         { withCredentials: true },
       );
       expect(result.status).toBe("shipped");
+    });
+  });
+
+  describe("cancel", () => {
+    it("cancels an order with no request body", async () => {
+      const cancelled = { ...mockOrder, status: "cancelled" as const };
+      mockedAxios.patch.mockResolvedValue({ data: cancelled });
+
+      const result = await orderService.cancel(5);
+
+      expect(mockedAxios.patch).toHaveBeenCalledWith("/api/orders/5/cancel", undefined, {
+        withCredentials: true,
+      });
+      expect(result.status).toBe("cancelled");
     });
   });
 });

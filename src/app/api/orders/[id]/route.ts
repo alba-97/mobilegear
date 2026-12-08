@@ -1,12 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrderForUser } from "@/lib/orders";
+import { getOrderById } from "@/lib/orders";
 import { currentSession } from "@/lib/auth";
+import { readOrderAccess } from "@/lib/orderAccess";
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await currentSession();
-  if (!session) return NextResponse.json({ message: "No token provided" }, { status: 401 });
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const order = getOrderForUser(Number(id), session.id);
+  const orderId = Number(id);
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    return NextResponse.json({ message: "Order not found" }, { status: 404 });
+  }
+  const order = getOrderById(orderId);
   if (!order) return NextResponse.json({ message: "Order not found" }, { status: 404 });
-  return NextResponse.json(order);
+
+  const session = await currentSession();
+  if (session && order.userId === session.id) {
+    return NextResponse.json(order);
+  }
+
+  const token = request.nextUrl.searchParams.get("token");
+  if (token) {
+    const tokenOrderId = await readOrderAccess(token);
+    if (tokenOrderId === order.id && order.userId === null) {
+      return NextResponse.json(order);
+    }
+  }
+
+  if (!session && !token) {
+    return NextResponse.json({ message: "No token provided" }, { status: 401 });
+  }
+  return NextResponse.json({ message: "Order not found" }, { status: 404 });
 }

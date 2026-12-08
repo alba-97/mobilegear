@@ -3,6 +3,7 @@ import checkoutReducer, {
   setShippingAddress,
   setCoupon,
   clearCoupon,
+  setGuestEmail,
   resetCheckout,
 } from "@/store/slices/checkoutSlice";
 
@@ -21,6 +22,7 @@ const initialState = {
   shippingAddress: null,
   coupon: null,
   shippingMethod: "standard",
+  guestEmail: "",
   success: false,
 };
 
@@ -59,6 +61,19 @@ describe("checkoutSlice", () => {
     });
   });
 
+  describe("setGuestEmail", () => {
+    it("sets and persists the guest email", () => {
+      const spy = vi.spyOn(Storage.prototype, "setItem");
+      const state = checkoutReducer(initialState, setGuestEmail("guest@example.com"));
+      expect(state.guestEmail).toBe("guest@example.com");
+      expect(spy).toHaveBeenCalledWith(
+        "checkoutState",
+        expect.stringContaining("guest@example.com"),
+      );
+      spy.mockRestore();
+    });
+  });
+
   describe("resetCheckout", () => {
     it("resets the state", () => {
       const dirtyState = {
@@ -68,6 +83,7 @@ describe("checkoutSlice", () => {
         shippingAddress: mockAddress,
         coupon: { code: "WELCOME10", discount: 10, kind: "percent" as const },
         shippingMethod: "express",
+        guestEmail: "guest@example.com",
         success: true,
       };
       const state = checkoutReducer(dirtyState, resetCheckout());
@@ -75,6 +91,7 @@ describe("checkoutSlice", () => {
       expect(state.error).toBeNull();
       expect(state.clientSecret).toBeNull();
       expect(state.coupon).toBeNull();
+      expect(state.guestEmail).toBe("");
       expect(state.success).toBe(false);
     });
 

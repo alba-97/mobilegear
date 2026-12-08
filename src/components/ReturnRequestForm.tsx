@@ -5,36 +5,61 @@ import { useDispatch } from "react-redux";
 import { AppDispatch } from "../store";
 import { requestReturn } from "../store/slices/returnsSlice";
 import { Order } from "../store/slices/orderSlice";
+import { displayVariantLabel } from "../utils/variantLabel";
+
+interface ReturnLine {
+  key: string;
+  productId: number;
+  variantId?: number;
+  name: string;
+  variantLabel: string;
+  quantity: number;
+}
+
+function returnLineKey(item: { productId: number; variantId?: number | null }): string {
+  return `${item.productId}:${item.variantId ?? 0}`;
+}
 
 const ReturnRequestForm: React.FC<{ order: Order; onDone: () => void }> = ({ order, onDone }) => {
   const dispatch = useDispatch<AppDispatch>();
-  const [selected, setSelected] = useState<Record<number, number>>({});
+  const [selected, setSelected] = useState<Record<string, number>>({});
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
-  const toggle = (productId: number, max: number) => {
+  const lines: ReturnLine[] = order.items.map((item) => ({
+    key: returnLineKey(item),
+    productId: item.productId,
+    variantId: item.variantId ?? undefined,
+    name: item.product?.name || `Product #${item.productId}`,
+    variantLabel: displayVariantLabel(item.variantLabel, item.product?.variants?.length),
+    quantity: item.quantity,
+  }));
+
+  const toggle = (line: ReturnLine) => {
     setSelected((prev) => {
-      if (prev[productId]) {
+      if (prev[line.key]) {
         const next = { ...prev };
-        delete next[productId];
+        delete next[line.key];
         return next;
       }
-      return { ...prev, [productId]: Math.min(1, max) };
+      return { ...prev, [line.key]: Math.min(1, line.quantity) };
     });
   };
 
-  const setQty = (productId: number, qty: number, max: number) => {
-    setSelected((prev) => ({ ...prev, [productId]: Math.max(1, Math.min(max, qty)) }));
+  const setQty = (line: ReturnLine, qty: number) => {
+    setSelected((prev) => ({ ...prev, [line.key]: Math.max(1, Math.min(line.quantity, qty)) }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const items = Object.entries(selected).map(([productId, quantity]) => ({
-      productId: Number(productId),
-      quantity,
-    }));
+    const items = Object.entries(selected).map(([key, quantity]) => {
+      const line = lines.find((entry) => entry.key === key);
+      return line?.variantId !== undefined
+        ? { productId: line.productId, variantId: line.variantId, quantity }
+        : { productId: line?.productId ?? Number(key.split(":")[0]), quantity };
+    });
     if (items.length === 0) {
       setError("Select at least one item");
       return;
@@ -53,11 +78,11 @@ const ReturnRequestForm: React.FC<{ order: Order; onDone: () => void }> = ({ ord
   return (
     <form data-test="return-form" onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
-        {order.items.map((item) => {
-          const checked = selected[item.productId] !== undefined;
+        {lines.map((line) => {
+          const checked = selected[line.key] !== undefined;
           return (
             <label
-              key={item.productId}
+              key={line.key}
               data-test="return-item"
               className={`flex justify-between items-center border rounded-xl px-4 py-3 cursor-pointer transition-colors ${
                 checked ? "border-[#FF4500] bg-[#FF4500]/5" : "border-[#252535]"
@@ -68,12 +93,18 @@ const ReturnRequestForm: React.FC<{ order: Order; onDone: () => void }> = ({ ord
                   type="checkbox"
                   data-test="return-item-check"
                   checked={checked}
-                  onChange={() => toggle(item.productId, item.quantity)}
+                  onChange={() => toggle(line)}
                   className="accent-[#FF4500]"
                 />
                 <span className="text-[#F0EEFF] font-body text-sm">
-                  {item.product?.name || `Product #${item.productId}`}{" "}
-                  <span className="text-[#7A7A8C]">× {item.quantity}</span>
+                  {line.name}
+                  {line.variantLabel ? (
+                    <span data-test="return-item-variant" className="text-[#7A7A8C]">
+                      {" "}
+                      — {line.variantLabel}
+                    </span>
+                  ) : null}{" "}
+                  <span className="text-[#7A7A8C]">× {line.quantity}</span>
                 </span>
               </span>
               {checked && (
@@ -81,12 +112,12 @@ const ReturnRequestForm: React.FC<{ order: Order; onDone: () => void }> = ({ ord
                   type="number"
                   data-test="return-item-qty"
                   min="1"
-                  max={item.quantity}
-                  value={selected[item.productId]}
-                  onChange={(e) => setQty(item.productId, Number(e.target.value), item.quantity)}
+                  max={line.quantity}
+                  value={selected[line.key]}
+                  onChange={(e) => setQty(line, Number(e.target.value))}
                   onClick={(e) => e.stopPropagation()}
                   className="w-16 bg-[#09090F] border border-[#252535] text-[#F0EEFF] rounded-lg px-2 py-1 font-body text-xs focus:outline-none focus:border-[#FF4500]"
-                  aria-label={`Quantity for product ${item.productId}`}
+                  aria-label={`Quantity for ${line.name}${line.variantLabel ? ` — ${line.variantLabel}` : ""}`}
                 />
               )}
             </label>

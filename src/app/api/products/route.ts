@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listProducts, parseProductQuery, createProduct } from "@/lib/products";
 import { currentSession } from "@/lib/auth";
+import { VariantError } from "@/lib/variants";
 
 export async function GET(request: NextRequest) {
   const query = parseProductQuery(request.nextUrl.searchParams);
@@ -31,13 +32,20 @@ export async function POST(request: NextRequest) {
   ) {
     return NextResponse.json({ message: "Missing required fields" }, { status: 400 });
   }
-  const created = createProduct({
-    name: body.name,
-    description: body.description,
-    price: Number(body.price),
-    category: body.category,
-    stock: Number(body.stock),
-    img: body.img,
-  });
-  return NextResponse.json(created, { status: 201 });
+  try {
+    const created = createProduct({
+      name: body.name,
+      description: body.description,
+      price: Number(body.price),
+      category: body.category,
+      stock: Number(body.stock),
+      img: body.img,
+    });
+    return NextResponse.json(created, { status: 201 });
+  } catch (error) {
+    if (error instanceof VariantError) {
+      return NextResponse.json({ message: error.message }, { status: error.status });
+    }
+    throw error;
+  }
 }

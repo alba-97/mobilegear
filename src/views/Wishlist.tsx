@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from "react-redux";
 import Link from "next/link";
 import { RootState, AppDispatch } from "../store";
 import { fetchWishlist, removeWishlistEntry } from "../store/slices/wishlistSlice";
-import { addToCart } from "../store/slices/cartSlice";
+import { addToCart, cartPayloadForProduct } from "../store/slices/cartSlice";
 import { fetchProductById, Product } from "../store/slices/productSlice";
 import Spinner from "../components/Spinner";
 
@@ -20,7 +20,7 @@ const Wishlist: React.FC = () => {
   const handleMoveToCart = async (productId: number) => {
     try {
       const product = (await dispatch(fetchProductById(productId)).unwrap()) as Product;
-      dispatch(addToCart(product));
+      dispatch(addToCart(cartPayloadForProduct(product)));
       await dispatch(removeWishlistEntry(productId)).unwrap();
     } catch {
       return;
