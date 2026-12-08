@@ -25,7 +25,7 @@ const CATEGORIES = [
 const inputClass =
   "w-full bg-[#09090F] border border-[#252535] text-[#F0EEFF] rounded-lg px-4 py-2.5 font-body text-sm focus:outline-none focus:border-[#FF4500] transition-colors placeholder-[#3A3A4A]";
 const labelClass =
-  "block text-xs font-body font-medium text-[#7A7A8C] uppercase tracking-wider mb-1.5";
+  "block text-xs font-body font-medium text-[#9B9BAD] uppercase tracking-wider mb-1.5";
 
 const ProductsPage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -159,9 +159,12 @@ const ProductsPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className={labelClass}>Category</label>
+            <label className={labelClass} htmlFor="new-product-category">
+              Category
+            </label>
             <select
               data-test="new-product-category"
+              id="new-product-category"
               name="category"
               value={newProduct.category}
               onChange={handleInputChange}
@@ -226,7 +229,7 @@ const ProductsPage: React.FC = () => {
         <button
           data-test="add-product-btn"
           type="submit"
-          className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase px-6 py-3 rounded-lg transition-colors"
+          className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase px-6 py-3 rounded-lg transition-colors"
         >
           Add Product
         </button>
@@ -234,9 +237,12 @@ const ProductsPage: React.FC = () => {
 
       <div className="mb-6 flex gap-4">
         <div className="flex-1">
-          <label className={labelClass}>Category</label>
+          <label className={labelClass} htmlFor="filter-category">
+            Category
+          </label>
           <select
             data-test="filter-category"
+            id="filter-category"
             name="category"
             value={filters.category || ""}
             onChange={handleFilterChange}
@@ -253,9 +259,12 @@ const ProductsPage: React.FC = () => {
           </select>
         </div>
         <div className="flex-1">
-          <label className={labelClass}>Stock Status</label>
+          <label className={labelClass} htmlFor="filter-stock">
+            Stock Status
+          </label>
           <select
             data-test="filter-stock"
+            id="filter-stock"
             name="outOfStock"
             value={filters.outOfStock?.toString() || ""}
             onChange={handleFilterChange}

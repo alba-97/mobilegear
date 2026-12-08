@@ -70,7 +70,7 @@ const Reviews: React.FC<{ productId: number }> = ({ productId }) => {
           <div className="mt-2 flex justify-center">
             <Stars value={summary.avg} />
           </div>
-          <p data-test="rating-count" className="text-[#7A7A8C] font-body text-sm mt-2">
+          <p data-test="rating-count" className="text-[#9B9BAD] font-body text-sm mt-2">
             {summary.count === 0
               ? "No reviews yet"
               : `${summary.count} review${summary.count === 1 ? "" : "s"}`}
@@ -90,7 +90,7 @@ const Reviews: React.FC<{ productId: number }> = ({ productId }) => {
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <span className="text-[#7A7A8C] font-body text-xs w-10 text-right">{pct}%</span>
+                <span className="text-[#9B9BAD] font-body text-xs w-10 text-right">{pct}%</span>
               </div>
             );
           })}
@@ -119,7 +119,7 @@ const Reviews: React.FC<{ productId: number }> = ({ productId }) => {
                 >
                   {review.author}
                 </p>
-                <p className="text-[#7A7A8C] font-body text-xs mt-0.5">
+                <p className="text-[#9B9BAD] font-body text-xs mt-0.5">
                   {new Date(review.createdAt).toLocaleDateString()}
                 </p>
               </div>
@@ -158,7 +158,7 @@ const Reviews: React.FC<{ productId: number }> = ({ productId }) => {
           <div className="mb-4">
             <label
               htmlFor="review-rating"
-              className="block text-xs font-medium text-[#7A7A8C] mb-1.5 font-body uppercase tracking-wider"
+              className="block text-xs font-medium text-[#9B9BAD] mb-1.5 font-body uppercase tracking-wider"
             >
               Rating
             </label>
@@ -179,7 +179,7 @@ const Reviews: React.FC<{ productId: number }> = ({ productId }) => {
           <div className="mb-4">
             <label
               htmlFor="review-title-input"
-              className="block text-xs font-medium text-[#7A7A8C] mb-1.5 font-body uppercase tracking-wider"
+              className="block text-xs font-medium text-[#9B9BAD] mb-1.5 font-body uppercase tracking-wider"
             >
               Title
             </label>
@@ -198,7 +198,7 @@ const Reviews: React.FC<{ productId: number }> = ({ productId }) => {
           <div className="mb-4">
             <label
               htmlFor="review-body-input"
-              className="block text-xs font-medium text-[#7A7A8C] mb-1.5 font-body uppercase tracking-wider"
+              className="block text-xs font-medium text-[#9B9BAD] mb-1.5 font-body uppercase tracking-wider"
             >
               Review
             </label>
@@ -217,14 +217,17 @@ const Reviews: React.FC<{ productId: number }> = ({ productId }) => {
           <button
             data-test="review-submit"
             type="submit"
-            className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase px-6 py-3 rounded-lg transition-colors"
+            className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase px-6 py-3 rounded-lg transition-colors"
           >
             Publish review
           </button>
         </form>
       ) : (
-        <p data-test="review-login-hint" className="text-center text-[#7A7A8C] font-body text-sm">
-          <Link href="/login" className="text-[#FF4500] hover:text-[#FF6B47] transition-colors">
+        <p data-test="review-login-hint" className="text-center text-[#9B9BAD] font-body text-sm">
+          <Link
+            href="/login"
+            className="text-[#FF4500] underline underline-offset-2 hover:text-[#FF6B47] transition-colors"
+          >
             Log in
           </Link>{" "}
           to write a review.

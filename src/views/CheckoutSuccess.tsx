@@ -139,7 +139,7 @@ const CheckoutSuccess: React.FC = () => {
             <button
               data-test="return-to-cart"
               onClick={() => router.push("/cart")}
-              className="bg-[#FF4500] text-white px-6 py-2 rounded hover:bg-[#FF6B47]"
+              className="bg-[#C2410C] text-white px-6 py-2 rounded hover:bg-[#A9350A]"
             >
               Return to Cart
             </button>
@@ -171,7 +171,7 @@ const CheckoutSuccess: React.FC = () => {
               Order for {guestOrder.guestEmail}
             </p>
           )}
-          <p data-test="guest-save-link" className="text-sm text-[#7A7A8C] mb-6">
+          <p data-test="guest-save-link" className="text-sm text-[#9B9BAD] mb-6">
             Save this link — it&apos;s the only way to view this order.
           </p>
           <div className="divide-y divide-[#252535] mb-6">
@@ -228,7 +228,7 @@ const CheckoutSuccess: React.FC = () => {
           <button
             data-test="return-to-cart"
             onClick={() => router.push("/cart")}
-            className="bg-[#FF4500] text-white px-6 py-2 rounded hover:bg-[#FF6B47]"
+            className="bg-[#C2410C] text-white px-6 py-2 rounded hover:bg-[#A9350A]"
           >
             Return to Cart
           </button>
@@ -257,7 +257,7 @@ const CheckoutSuccess: React.FC = () => {
           Thank you for your purchase. We're processing your order and will send you a confirmation
           email shortly.
         </p>
-        <div className="text-sm text-[#7A7A8C]">
+        <div className="text-sm text-[#9B9BAD]">
           You will be redirected to your orders in a few seconds...
         </div>
       </div>

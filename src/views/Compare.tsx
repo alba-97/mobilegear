@@ -62,13 +62,13 @@ const Compare: React.FC = () => {
           >
             Compare
           </h1>
-          <p data-test="compare-empty" className="text-[#7A7A8C] font-body mb-6">
+          <p data-test="compare-empty" className="text-[#9B9BAD] font-body mb-6">
             Pick up to 3 products to compare side by side.
           </p>
           <Link
             href="/products"
             data-test="compare-browse"
-            className="inline-block bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
+            className="inline-block bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
           >
             Browse products
           </Link>
@@ -101,7 +101,7 @@ const Compare: React.FC = () => {
           <table data-test="compare-table" className="min-w-full bg-[#13131C]">
             <thead>
               <tr className="border-b border-[#252535]">
-                <th className="py-3 px-4 text-left font-body text-xs text-[#7A7A8C] uppercase tracking-wider w-32" />
+                <th className="py-3 px-4 text-left font-body text-xs text-[#9B9BAD] uppercase tracking-wider w-32" />
                 {products.map((product) => (
                   <th key={product.id} data-test="compare-column" className="py-3 px-4 min-w-52">
                     <img
@@ -124,7 +124,7 @@ const Compare: React.FC = () => {
             <tbody className="divide-y divide-[#252535]">
               {rows.map((row) => (
                 <tr key={row.label} className="hover:bg-[#1E1E2C] transition-colors">
-                  <td className="py-3 px-4 font-body text-xs text-[#7A7A8C] uppercase tracking-wider">
+                  <td className="py-3 px-4 font-body text-xs text-[#9B9BAD] uppercase tracking-wider">
                     {row.label}
                   </td>
                   {products.map((product) => (
@@ -143,7 +143,7 @@ const Compare: React.FC = () => {
                       type="button"
                       disabled={product.stock === 0}
                       onClick={() => dispatch(addToCart(cartPayloadForProduct(product)))}
-                      className="w-full bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-40 disabled:cursor-not-allowed text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
+                      className="w-full bg-[#C2410C] hover:bg-[#A9350A] disabled:opacity-40 disabled:cursor-not-allowed text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
                     >
                       Add to cart
                     </button>

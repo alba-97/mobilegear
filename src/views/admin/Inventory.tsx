@@ -62,7 +62,7 @@ const Inventory: React.FC = () => {
           },
         ].map((stat) => (
           <div key={stat.label} className="bg-[#13131C] border border-[#252535] rounded-2xl p-5">
-            <p className="text-[#7A7A8C] font-body text-xs uppercase tracking-widest">
+            <p className="text-[#9B9BAD] font-body text-xs uppercase tracking-widest">
               {stat.label}
             </p>
             <p
@@ -78,8 +78,8 @@ const Inventory: React.FC = () => {
       <div className="flex justify-between items-center mb-4">
         <h2 className="font-display font-bold text-[#F0EEFF] text-lg">
           Low stock{" "}
-          <span className="text-[#7A7A8C] font-body text-sm font-normal">(≤ {threshold})</span>
-          <span className="block text-[#7A7A8C] font-body text-xs font-normal">
+          <span className="text-[#9B9BAD] font-body text-sm font-normal">(≤ {threshold})</span>
+          <span className="block text-[#9B9BAD] font-body text-xs font-normal">
             Restock adds to the product&apos;s default option.
           </span>
         </h2>
@@ -99,7 +99,7 @@ const Inventory: React.FC = () => {
       </div>
 
       {lowStock.length === 0 ? (
-        <p data-test="inventory-healthy" className="text-center text-[#7A7A8C] font-body py-12">
+        <p data-test="inventory-healthy" className="text-center text-[#9B9BAD] font-body py-12">
           Stock levels are healthy. Nothing to restock.
         </p>
       ) : (
@@ -110,7 +110,7 @@ const Inventory: React.FC = () => {
                 {["Product", "Category", "Price", "Stock", "Restock"].map((head) => (
                   <th
                     key={head}
-                    className="py-3 px-4 text-left font-body text-xs text-[#7A7A8C] uppercase tracking-wider"
+                    className="py-3 px-4 text-left font-body text-xs text-[#9B9BAD] uppercase tracking-wider"
                   >
                     {head}
                   </th>
@@ -131,7 +131,7 @@ const Inventory: React.FC = () => {
                     {product.name}
                     <Link
                       href={`/admin/products/${product.id}/variants`}
-                      className="block text-[#7A7A8C] hover:text-[#FF4500] text-xs mt-0.5"
+                      className="block text-[#9B9BAD] hover:text-[#FF4500] text-xs mt-0.5"
                     >
                       Manage variants
                     </Link>
@@ -166,7 +166,7 @@ const Inventory: React.FC = () => {
                         data-test="restock-btn"
                         type="button"
                         onClick={() => handleRestock(product.id)}
-                        className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors"
+                        className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-body text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors"
                       >
                         Add
                       </button>

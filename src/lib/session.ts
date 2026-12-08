@@ -22,6 +22,21 @@ export async function signSession(payload: SessionPayload): Promise<string> {
     .sign(secretKey());
 }
 
+/**
+ * One definition of the session cookie attributes, shared by login, register and
+ * logout. Browsers only delete a cookie when name, path, domain and the security
+ * attributes match the ones used when it was set, so logout must reuse this.
+ */
+export function sessionCookieOptions(maxAge: number) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+    maxAge,
+  };
+}
+
 export async function readSession(token: string | undefined): Promise<SessionPayload | null> {
   if (!token) return null;
   try {

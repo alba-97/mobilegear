@@ -14,7 +14,16 @@ interface Suggestion {
   img: string;
 }
 
-const SearchBox: React.FC = () => {
+const SearchBox: React.FC<{
+  className?: string;
+  inputTestId?: string;
+  /** Called after a submit navigates away (lets the mobile panel close). */
+  onNavigate?: () => void;
+}> = ({
+  className = "relative hidden md:block w-64",
+  inputTestId = "navbar-search",
+  onNavigate,
+}) => {
   const router = useRouter();
   const [term, setTerm] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -63,13 +72,14 @@ const SearchBox: React.FC = () => {
     setOpen(false);
     setSuggestions([]);
     router.push(`/products?searchTerm=${encodeURIComponent(trimmed)}&page=1`);
+    onNavigate?.();
   };
 
   const showDropdown =
     open && (suggestions.length > 0 || (mounted && history.length > 0 && term.trim() === ""));
 
   return (
-    <div ref={boxRef} className="relative hidden md:block w-64">
+    <div ref={boxRef} className={className}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -77,7 +87,7 @@ const SearchBox: React.FC = () => {
         }}
       >
         <input
-          data-test="navbar-search"
+          data-test={inputTestId}
           type="text"
           value={term}
           onChange={(e) => {
@@ -113,7 +123,7 @@ const SearchBox: React.FC = () => {
           ))}
           {suggestions.length === 0 && mounted && history.length > 0 && term.trim() === "" && (
             <>
-              <p className="px-4 pt-2 pb-1 text-[#7A7A8C] font-body text-xs uppercase tracking-widest">
+              <p className="px-4 pt-2 pb-1 text-[#9B9BAD] font-body text-xs uppercase tracking-widest">
                 Recent
               </p>
               {history.map((entry) => (

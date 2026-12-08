@@ -88,24 +88,25 @@ const Home: React.FC = () => {
             data-test="hero-heading"
             className="font-bold text-[#F0EEFF] leading-[1.05] mb-6"
             style={{
-              fontSize: "clamp(2.8rem, 7vw, 5.5rem)",
+              fontSize: "clamp(2.2rem, 10vw, 5.5rem)",
               fontFamily: "'Big Shoulders Display', sans-serif",
-              scaleX: 1.25,
             }}
           >
-            The gear you need.
-            <span
-              data-test="hero-subtitle"
-              className="text-[#FF4500]"
-              style={{ display: "block", marginTop: "0.5rem" }}
-            >
-              The signal you send.
+            <span className="block origin-center md:scale-x-125">
+              The gear you need.
+              <span
+                data-test="hero-subtitle"
+                className="text-[#FF4500]"
+                style={{ display: "block", marginTop: "0.5rem" }}
+              >
+                The signal you send.
+              </span>
             </span>
           </motion.h1>
 
           <motion.p
             variants={rise}
-            className="text-[#7A7A8C] font-body text-lg max-w-xl mx-auto mb-10"
+            className="text-[#9B9BAD] font-body text-lg max-w-xl mx-auto mb-10"
           >
             Smartphones, tablets, and accessories curated for those who demand more.
           </motion.p>
@@ -119,7 +120,7 @@ const Home: React.FC = () => {
                 >
                   Welcome back, {user.firstName}.
                 </p>
-                <p data-test="ready-message" className="text-[#7A7A8C] font-body text-sm">
+                <p data-test="ready-message" className="text-[#9B9BAD] font-body text-sm">
                   {user.role === "admin"
                     ? "You have full store access."
                     : "Ready to find something new?"}
@@ -128,7 +129,7 @@ const Home: React.FC = () => {
                   <Link
                     href="/products"
                     data-test="shop-now-btn"
-                    className="inline-block bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
+                    className="inline-block bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
                   >
                     Shop Now
                   </Link>
@@ -139,7 +140,7 @@ const Home: React.FC = () => {
                 <Link
                   href="/register"
                   data-test="get-started-btn"
-                  className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
+                  className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
                 >
                   Get Started
                 </Link>
@@ -219,7 +220,7 @@ const Home: React.FC = () => {
                     >
                       {item.name}
                     </h3>
-                    <p className="text-[#7A7A8C] font-body text-sm mt-1">Shop the collection →</p>
+                    <p className="text-[#9B9BAD] font-body text-sm mt-1">Shop the collection →</p>
                   </div>
                 </Link>
               </motion.div>

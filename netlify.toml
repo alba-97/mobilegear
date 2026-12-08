@@ -4,3 +4,19 @@
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
+
+# Security headers applied at the Netlify CDN edge.
+#
+# The CSP is intentionally not nonce-based yet: Next injects inline bootstrap
+# scripts and framer-motion writes inline styles, so `'unsafe-inline'` is the
+# documented compromise. Middleware + nonces are out of scope for this job.
+# netlify.toml headers do not apply to `next dev`; the same map is mirrored in
+# next.config.mjs (production builds only) so SSR responses carry it too.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"

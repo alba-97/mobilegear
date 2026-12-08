@@ -40,7 +40,7 @@ const CouponForm: React.FC<{ subtotal: number }> = ({ subtotal }) => {
       <div data-test="coupon-applied" className="flex justify-between items-center py-3 text-sm">
         <span className="text-[#3DDC97] font-body">
           Coupon {coupon.code}{" "}
-          <span className="text-[#7A7A8C]">(−${coupon.discount.toFixed(2)})</span>
+          <span className="text-[#9B9BAD]">(−${coupon.discount.toFixed(2)})</span>
         </span>
         <button
           data-test="coupon-remove"

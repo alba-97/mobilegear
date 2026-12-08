@@ -11,9 +11,10 @@ import Navbar from "@/components/Navbar";
 import { User } from "@/interfaces/auth";
 
 const mockNavigate = vi.fn();
+const navState = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockNavigate, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => "/",
+  usePathname: () => navState.pathname,
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -26,7 +27,7 @@ const user: User = {
 };
 const admin: User = { ...user, role: "admin" };
 
-const createStore = (authUser: User | null = null, cartItems: CartItem[] = []) =>
+const createStore = (authUser: User | null = null, cartItems: CartItem[] = [], unread = 0) =>
   configureStore({
     reducer: {
       auth: authReducer,
@@ -43,21 +44,26 @@ const createStore = (authUser: User | null = null, cartItems: CartItem[] = []) =
         error: null,
       },
       cart: { items: cartItems, totalItems: cartItems.length, totalPrice: 0 },
+      notifications: { items: [], unread, loading: false, error: null },
     },
   });
 
-const renderWith = (authUser: User | null = null, cartItems: CartItem[] = []) =>
-  render(
-    <Provider store={createStore(authUser, cartItems)}>
-      <>
-        <Navbar />
-      </>
-    </Provider>,
-  );
+const navbar = (authUser: User | null = null, cartItems: CartItem[] = [], unread = 0) => (
+  <Provider store={createStore(authUser, cartItems, unread)}>
+    <Navbar />
+  </Provider>
+);
+
+const renderWith = (authUser: User | null = null, cartItems: CartItem[] = [], unread = 0) =>
+  render(navbar(authUser, cartItems, unread));
 
 describe("Navbar", () => {
   beforeEach(() => {
     mockNavigate.mockClear();
+    navState.pathname = "/";
+    window.fetch = vi.fn().mockResolvedValue({
+      json: () => Promise.resolve({ suggestions: [] }),
+    }) as unknown as typeof fetch;
   });
 
   it("renders brand link", () => {
@@ -128,5 +134,121 @@ describe("Navbar", () => {
     fireEvent.click(screen.getByTestId("user-name"));
     fireEvent.click(screen.getByTestId("logout-link"));
     expect(mockNavigate).toHaveBeenCalledWith("/login");
+  });
+
+  it("gives the cart and wishlist icon links accessible names", () => {
+    renderWith(null, [
+      {
+        id: 1,
+        name: "P",
+        description: "",
+        img: "",
+        price: 10,
+        category: "",
+        stock: 5,
+        quantity: 2,
+      },
+    ]);
+
+    expect(screen.getByTestId("cart-link")).toHaveAccessibleName("Cart, 1 item");
+    expect(screen.getByTestId("wishlist-link")).toHaveAccessibleName("Wishlist");
+  });
+
+  it("shows the mobile menu toggle but keeps the panel content unmounted while closed", () => {
+    renderWith();
+
+    const toggle = screen.getByTestId("mobile-menu-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-controls", "mobile-menu");
+    expect(toggle).toHaveAccessibleName("Open menu");
+    expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
+    expect(screen.queryByTestId("mobile-login-link")).not.toBeInTheDocument();
+  });
+
+  it("opens the mobile menu for guests and closes it with Escape", () => {
+    renderWith();
+
+    const toggle = screen.getByTestId("mobile-menu-toggle");
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("Close menu");
+    expect(screen.getByTestId("mobile-menu")).not.toHaveAttribute("hidden");
+    expect(screen.getByTestId("mobile-products-link")).toHaveAttribute("href", "/products");
+    expect(screen.getByTestId("mobile-compare-link")).toHaveAttribute("href", "/compare");
+    expect(screen.getByTestId("mobile-login-link")).toHaveAttribute("href", "/login");
+    expect(screen.getByTestId("mobile-register-link")).toHaveAttribute("href", "/register");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
+    expect(screen.queryByTestId("mobile-login-link")).not.toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+  });
+
+  it("shows authenticated navigation in the mobile menu and logs out", () => {
+    renderWith(user);
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+
+    expect(screen.getByTestId("mobile-orders-link")).toHaveAttribute("href", "/orders");
+    expect(screen.getByTestId("mobile-wishlist-link")).toHaveAttribute("href", "/wishlist");
+    expect(screen.getByTestId("mobile-returns-link")).toHaveAttribute("href", "/returns");
+    expect(screen.getByTestId("mobile-profile-link")).toHaveAttribute("href", "/profile");
+    expect(screen.queryByTestId("mobile-dashboard-link")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("mobile-logout-link"));
+    expect(mockNavigate).toHaveBeenCalledWith("/login");
+  });
+
+  it("shows the dashboard entry to admins in the mobile menu", () => {
+    renderWith(admin);
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+
+    expect(screen.getByTestId("mobile-dashboard-link")).toHaveAttribute("href", "/admin/orders");
+  });
+
+  it("keeps notifications reachable on mobile with the unread count", () => {
+    renderWith(user, [], 2);
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+
+    const link = screen.getByTestId("mobile-notifications-link");
+    expect(link).toHaveAttribute("href", "/notifications");
+    expect(link).toHaveAccessibleName("Notifications, 2 unread");
+    expect(screen.getByTestId("mobile-notifications-badge")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("closes the mobile menu when the route changes", () => {
+    // Reuse the same store so the assertion cannot pass via a remount.
+    const store = createStore(user);
+    const { rerender } = render(
+      <Provider store={store}>
+        <Navbar />
+      </Provider>,
+    );
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+    expect(screen.getByTestId("mobile-menu")).not.toHaveAttribute("hidden");
+
+    navState.pathname = "/products";
+    rerender(
+      <Provider store={store}>
+        <Navbar />
+      </Provider>,
+    );
+
+    expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
+    expect(screen.queryByTestId("mobile-notifications-link")).not.toBeInTheDocument();
+  });
+
+  it("closes the mobile menu when a search is submitted from the panel", () => {
+    renderWith(user);
+    fireEvent.click(screen.getByTestId("mobile-menu-toggle"));
+
+    const input = screen.getByTestId("mobile-navbar-search");
+    fireEvent.change(input, { target: { value: "buds" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(mockNavigate).toHaveBeenCalledWith("/products?searchTerm=buds&page=1");
+    expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
+    expect(screen.queryByTestId("mobile-navbar-search")).not.toBeInTheDocument();
   });
 });

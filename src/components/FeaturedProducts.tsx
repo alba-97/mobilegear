@@ -2,10 +2,12 @@
 
 import Carousel from "react-multi-carousel";
 import { useSelector } from "react-redux";
+import { useCallback, useEffect, useRef } from "react";
 import { RootState } from "../store";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import Spinner from "./Spinner";
+import { syncHiddenCarouselSlides } from "../utils/carouselA11y";
 
 const FeaturedProducts = () => {
   const responsive = {
@@ -28,12 +30,35 @@ const FeaturedProducts = () => {
   };
 
   const { products, loading, error } = useSelector((state: RootState) => state.products);
+  const carouselObserver = useRef<MutationObserver | null>(null);
+
+  // The carousel re-applies aria-hidden on every slide change and autoplay tick,
+  // and it only mounts after the products request settles. A callback ref lets
+  // the observer attach whenever that subtree appears and watch the whole
+  // subtree (the library adds/replaces slides) instead of patching once.
+  const attachCarouselRoot = useCallback((node: HTMLDivElement | null) => {
+    carouselObserver.current?.disconnect();
+    carouselObserver.current = null;
+    if (!node) return;
+    const sync = () => syncHiddenCarouselSlides(node);
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(node, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["aria-hidden"],
+    });
+    carouselObserver.current = observer;
+  }, []);
+
+  useEffect(() => () => carouselObserver.current?.disconnect(), []);
 
   if (loading) return <Spinner />;
   if (error) return <p data-test="featured-error">{error}</p>;
 
   return (
-    <div data-test="featured-products" className="relative">
+    <div data-test="featured-products" ref={attachCarouselRoot} className="relative">
       <Carousel
         responsive={responsive}
         infinite={true}
@@ -64,7 +89,7 @@ const FeaturedProducts = () => {
                   <Link
                     href={`/products/${product.id}`}
                     data-test="featured-link"
-                    className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-xs tracking-widest uppercase px-5 py-2.5 rounded-lg translate-y-2 group-hover:translate-y-0 transition-transform duration-300"
+                    className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-xs tracking-widest uppercase px-5 py-2.5 rounded-lg translate-y-2 group-hover:translate-y-0 transition-transform duration-300"
                   >
                     View Details
                   </Link>

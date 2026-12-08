@@ -45,7 +45,7 @@ const CheckoutForm: React.FC = () => {
   return (
     <form data-test="checkout-form" onSubmit={handleSubmit}>
       <div data-test="payment-element">
-        <p className="text-sm text-[#7A7A8C] font-body mb-4">
+        <p className="text-sm text-[#9B9BAD] font-body mb-4">
           Offline demo checkout - no card is charged. Any test number works.
         </p>
         <label htmlFor="mock-card" className="block text-sm font-medium text-[#9B9BAD] mb-1.5">
@@ -71,12 +71,12 @@ const CheckoutForm: React.FC = () => {
         data-test="pay-now-btn"
         type="submit"
         disabled={isProcessing || !shippingAddress}
-        className="w-full mt-6 bg-[#FF4500] text-white py-2 px-4 rounded hover:bg-[#FF6B47] transition-colors disabled:bg-[#252535] disabled:cursor-not-allowed"
+        className="w-full mt-6 bg-[#C2410C] text-white py-2 px-4 rounded hover:bg-[#A9350A] transition-colors disabled:bg-[#252535] disabled:cursor-not-allowed"
       >
         {isProcessing ? "Processing..." : "Pay now"}
       </button>
       {!shippingAddress && (
-        <p data-test="shipping-address-warning" className="mt-2 text-sm text-[#7A7A8C]">
+        <p data-test="shipping-address-warning" className="mt-2 text-sm text-[#9B9BAD]">
           Please fill in your shipping address before proceeding with payment.
         </p>
       )}

@@ -46,12 +46,12 @@ const Returns: React.FC = () => {
 
         {items.length === 0 ? (
           <div className="text-center py-16">
-            <p data-test="returns-empty" className="text-[#7A7A8C] font-body mb-6">
+            <p data-test="returns-empty" className="text-[#9B9BAD] font-body mb-6">
               No return requests yet.
             </p>
             <Link
               href="/orders"
-              className="inline-block bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
+              className="inline-block bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase px-8 py-4 rounded-xl transition-colors"
             >
               My orders
             </Link>
@@ -69,7 +69,7 @@ const Returns: React.FC = () => {
                     <p data-test="return-title" className="text-[#F0EEFF] font-body font-semibold">
                       Return #{item.id} · Order #{item.orderId}
                     </p>
-                    <p className="text-[#7A7A8C] font-body text-xs mt-0.5">
+                    <p className="text-[#9B9BAD] font-body text-xs mt-0.5">
                       {new Date(item.createdAt).toLocaleDateString()}
                     </p>
                   </div>
@@ -97,7 +97,7 @@ const Returns: React.FC = () => {
                 </div>
                 <p className="text-[#9B9BAD] font-body text-sm mb-3">“{item.reason}”</p>
                 <div className="flex justify-between items-center border-t border-[#252535] pt-3">
-                  <span className="text-[#7A7A8C] font-body text-sm">Refund</span>
+                  <span className="text-[#9B9BAD] font-body text-sm">Refund</span>
                   <span data-test="return-total" className="text-[#F0EEFF] font-body font-bold">
                     ${item.totalRefund.toFixed(2)}
                   </span>

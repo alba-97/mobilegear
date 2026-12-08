@@ -27,7 +27,7 @@ const Notifications: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#09090F]">
       <div className="container mx-auto px-6 py-10 max-w-3xl">
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-8">
           <h1
             data-test="notifications-heading"
             className="font-display font-bold text-[#F0EEFF] text-3xl"
@@ -48,7 +48,7 @@ const Notifications: React.FC = () => {
                 data-test="notifications-read-all"
                 type="button"
                 onClick={() => dispatch(readAllNotifications())}
-                className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
+                className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-body text-xs font-semibold px-3 py-2 rounded-lg transition-colors"
               >
                 Mark all read
               </button>
@@ -66,7 +66,7 @@ const Notifications: React.FC = () => {
         )}
 
         {visible.length === 0 ? (
-          <p data-test="notifications-empty" className="text-center text-[#7A7A8C] font-body py-16">
+          <p data-test="notifications-empty" className="text-center text-[#9B9BAD] font-body py-16">
             {filter === "unread" ? "No unread notifications." : "No notifications yet."}
           </p>
         ) : (
@@ -75,14 +75,18 @@ const Notifications: React.FC = () => {
               <div
                 key={item.id}
                 data-test="notification-card"
-                className={`bg-[#13131C] border rounded-2xl p-5 flex gap-4 ${item.readAt ? "border-[#252535] opacity-70" : "border-[#FF4500]/40"}`}
+                className={`bg-[#13131C] border rounded-2xl p-5 flex gap-4 ${item.readAt ? "border-[#252535]" : "border-[#FF4500]/40"}`}
               >
                 <div className="flex-1">
-                  <p className="text-[#F0EEFF] font-body font-semibold">{item.title}</p>
+                  <p
+                    className={`font-body font-semibold ${item.readAt ? "text-[#9B9BAD]" : "text-[#F0EEFF]"}`}
+                  >
+                    {item.title}
+                  </p>
                   {item.body && (
                     <p className="text-[#9B9BAD] font-body text-sm mt-1">{item.body}</p>
                   )}
-                  <p className="text-[#7A7A8C] font-body text-xs mt-2">
+                  <p className="text-[#9B9BAD] font-body text-xs mt-2">
                     {new Date(item.createdAt).toLocaleString()}
                   </p>
                 </div>

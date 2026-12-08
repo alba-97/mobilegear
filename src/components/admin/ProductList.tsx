@@ -55,7 +55,7 @@ const ProductList: React.FC<ProductListProps> = ({
                 key={col.key}
                 data-test={`th-${col.key}`}
                 onClick={() => col.sortable && onSort?.(col.key)}
-                className={`py-3 px-4 text-left font-body text-xs text-[#7A7A8C] uppercase tracking-wider select-none ${col.sortable && onSort ? "cursor-pointer hover:text-[#F0EEFF] transition-colors" : ""}`}
+                className={`py-3 px-4 text-left font-body text-xs text-[#9B9BAD] uppercase tracking-wider select-none ${col.sortable && onSort ? "cursor-pointer hover:text-[#F0EEFF] transition-colors" : ""}`}
               >
                 <div className="flex items-center gap-1.5">
                   {col.label}
@@ -72,7 +72,7 @@ const ProductList: React.FC<ProductListProps> = ({
               data-test={`product-row-${product.id}`}
               className="hover:bg-[#1E1E2C] transition-colors"
             >
-              <td className="py-3 px-4 font-body text-sm text-[#7A7A8C]">{product.id}</td>
+              <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">{product.id}</td>
               <td
                 data-test="product-name"
                 className="py-3 px-4 font-body text-sm text-[#F0EEFF] max-w-[12rem] truncate"
@@ -91,7 +91,7 @@ const ProductList: React.FC<ProductListProps> = ({
               <td className="py-3 px-4 font-body text-sm text-[#9B9BAD]">
                 {product.stock}
                 {(product.variantCount ?? product.variants?.length ?? 0) > 1 && (
-                  <span className="ml-1 text-[#7A7A8C]">
+                  <span className="ml-1 text-[#9B9BAD]">
                     · {product.variantCount ?? product.variants?.length} variants
                   </span>
                 )}

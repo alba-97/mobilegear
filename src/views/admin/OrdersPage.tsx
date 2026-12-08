@@ -81,7 +81,7 @@ const OrdersPage: React.FC = () => {
             placeholder="Min $"
             className={inputClass + " w-24"}
           />
-          <span className="text-[#3A3A4A] font-body text-sm">–</span>
+          <span className="text-muted font-body text-sm">–</span>
           <input
             data-test="max-total-input"
             type="number"
@@ -93,6 +93,7 @@ const OrdersPage: React.FC = () => {
           />
           <select
             data-test="order-status-filter"
+            aria-label="Filter by order status"
             value={filters.status || ""}
             onChange={handleFilterChange}
             className={inputClass}

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
@@ -43,7 +43,9 @@ describe("WishlistButton", () => {
 
   it("shows save state when not saved", () => {
     renderWith(user, []);
-    expect(screen.getByTestId("wishlist-toggle")).toHaveTextContent("♡ Save");
+    const button = screen.getByTestId("wishlist-toggle");
+    expect(button).toHaveTextContent("♡ Save");
+    expect(button).toHaveAccessibleName("Save to wishlist");
   });
 
   it("shows saved state when already in wishlist", () => {
@@ -51,12 +53,16 @@ describe("WishlistButton", () => {
     const button = screen.getByTestId("wishlist-toggle");
     expect(button).toHaveTextContent("♥ Saved");
     expect(button).toHaveAttribute("data-active", "true");
+    expect(button).toHaveAccessibleName("Saved to wishlist");
   });
 
   it("adds on click when authenticated", async () => {
     mockedService.add.mockResolvedValue({ items: [], ids: [1] });
     renderWith(user, []);
     fireEvent.click(screen.getByTestId("wishlist-toggle"));
-    expect(await screen.findByText("♥ Saved")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId("wishlist-toggle")).toHaveTextContent("Saved"),
+    );
+    expect(screen.getByTestId("wishlist-toggle")).toHaveAccessibleName("Saved to wishlist");
   });
 });

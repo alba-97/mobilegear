@@ -151,4 +151,13 @@ describe("AdminDashboard variant edit", () => {
       "/admin/products/1/variants",
     );
   });
+
+  it("gives the filter and category selects accessible names", async () => {
+    renderDashboard();
+
+    expect(await screen.findByTestId("status-filter")).toHaveAccessibleName(
+      "Filter orders by status",
+    );
+    expect(screen.getByTestId("product-category")).toHaveAccessibleName("Product category");
+  });
 });

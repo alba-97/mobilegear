@@ -46,7 +46,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
     );
   if (!selectedProduct)
     return (
-      <p data-test="product-not-found" className="text-center text-[#7A7A8C] font-body mt-12">
+      <p data-test="product-not-found" className="text-center text-[#9B9BAD] font-body mt-12">
         Product not found.
       </p>
     );
@@ -140,7 +140,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
               </h1>
             </div>
 
-            <p className="text-[#7A7A8C] font-body text-sm leading-relaxed">
+            <p className="text-[#9B9BAD] font-body text-sm leading-relaxed">
               {selectedProduct.description}
             </p>
 
@@ -148,7 +148,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
               <div data-test="variant-selector" className="space-y-2">
                 <p
                   id="variant-options-label"
-                  className="font-body text-xs font-medium text-[#7A7A8C] uppercase tracking-wider"
+                  className="font-body text-xs font-medium text-[#9B9BAD] uppercase tracking-wider"
                 >
                   Options
                 </p>
@@ -205,7 +205,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
 
             {!unavailable && displayStock > 0 && (
               <div className="flex items-center gap-3">
-                <label htmlFor="quantity" className="text-[#7A7A8C] font-body text-sm">
+                <label htmlFor="quantity" className="text-[#9B9BAD] font-body text-sm">
                   Quantity
                 </label>
                 <div className="flex items-center bg-[#13131C] border border-[#252535] rounded-lg overflow-hidden">
@@ -248,7 +248,7 @@ const ProductDetail: React.FC<{ productId: string }> = ({ productId }) => {
               whileTap={{ scale: 0.98 }}
               onClick={handleAddToCart}
               disabled={unavailable || displayStock === 0}
-              className="w-full bg-[#FF4500] hover:bg-[#FF6B47] disabled:opacity-40 disabled:cursor-not-allowed text-white font-display font-bold text-sm tracking-widest uppercase py-4 rounded-xl transition-colors"
+              className="w-full bg-[#C2410C] hover:bg-[#A9350A] disabled:opacity-40 disabled:cursor-not-allowed text-white font-display font-bold text-sm tracking-widest uppercase py-4 rounded-xl transition-colors"
             >
               {unavailable ? "Unavailable" : displayStock > 0 ? "Add to Cart" : "Out of Stock"}
             </motion.button>

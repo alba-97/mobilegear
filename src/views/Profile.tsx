@@ -9,7 +9,7 @@ import Spinner from "../components/Spinner";
 const inputClass =
   "w-full bg-[#09090F] border border-[#252535] text-[#F0EEFF] rounded-lg px-4 py-2.5 font-body text-sm focus:outline-none focus:border-[#FF4500] transition-colors placeholder-[#3A3A4A]";
 const labelClass =
-  "block text-xs font-body font-medium text-[#7A7A8C] uppercase tracking-wider mb-1.5";
+  "block text-xs font-body font-medium text-[#9B9BAD] uppercase tracking-wider mb-1.5";
 
 const emptyAddress: AddressInput = {
   label: "Home",
@@ -100,7 +100,7 @@ const Profile: React.FC = () => {
           <p data-test="profile-name" className="text-[#F0EEFF] font-body font-semibold">
             {user?.firstName} {user?.lastName}
           </p>
-          <p data-test="profile-email" className="text-[#7A7A8C] font-body text-sm mt-1">
+          <p data-test="profile-email" className="text-[#9B9BAD] font-body text-sm mt-1">
             {user?.email} · {user?.role}
           </p>
         </section>
@@ -108,7 +108,7 @@ const Profile: React.FC = () => {
         <section className="bg-[#13131C] border border-[#252535] rounded-2xl p-6 mb-6">
           <h2 className="font-display font-bold text-[#F0EEFF] text-lg mb-4">Addresses</h2>
           {addresses.length === 0 ? (
-            <p data-test="addresses-empty" className="text-[#7A7A8C] font-body text-sm mb-4">
+            <p data-test="addresses-empty" className="text-[#9B9BAD] font-body text-sm mb-4">
               No saved addresses yet.
             </p>
           ) : (
@@ -131,7 +131,7 @@ const Profile: React.FC = () => {
                     <p className="text-[#9B9BAD] font-body text-sm mt-1">
                       {address.street}, {address.city}, {address.state} {address.zipCode}
                     </p>
-                    <p className="text-[#7A7A8C] font-body text-xs">{address.country}</p>
+                    <p className="text-[#9B9BAD] font-body text-xs">{address.country}</p>
                   </div>
                   <button
                     data-test="address-delete"
@@ -255,7 +255,7 @@ const Profile: React.FC = () => {
             <button
               data-test="address-save"
               type="submit"
-              className="bg-[#FF4500] hover:bg-[#FF6B47] text-white font-display font-bold text-sm tracking-widest uppercase px-6 py-3 rounded-lg transition-colors"
+              className="bg-[#C2410C] hover:bg-[#A9350A] text-white font-display font-bold text-sm tracking-widest uppercase px-6 py-3 rounded-lg transition-colors"
             >
               Save address
             </button>

@@ -66,6 +66,8 @@ describe("OrderList", () => {
     const onStatusChange = vi.fn();
     render(<OrderList orders={mockOrders} onStatusChange={onStatusChange} onSort={vi.fn()} />);
     const selects = await screen.findAllByTestId("order-select");
+    expect(selects[0]).toHaveAccessibleName("Status for order #1");
+    expect(selects[1]).toHaveAccessibleName("Status for order #2");
     fireEvent.change(selects[0], { target: { value: "shipped" } });
     expect(onStatusChange).toHaveBeenCalledWith(1, "shipped");
   });

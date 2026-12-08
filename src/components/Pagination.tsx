@@ -29,7 +29,7 @@ const Pagination: React.FC<PaginationProps> = ({
   if (totalPages <= 1) return null;
 
   const baseBtn = "px-3 py-1.5 rounded-lg font-body text-sm transition-colors";
-  const activeBtn = `${baseBtn} bg-[#FF4500] text-white`;
+  const activeBtn = `${baseBtn} bg-[#C2410C] text-white`;
   const normalBtn = `${baseBtn} bg-[#1E1E2C] border border-[#252535] text-[#9B9BAD] hover:border-[#FF4500]/40 hover:text-[#F0EEFF]`;
   const disabledBtn = `${baseBtn} bg-[#13131C] border border-[#252535] text-[#3A3A4A] cursor-not-allowed`;
 

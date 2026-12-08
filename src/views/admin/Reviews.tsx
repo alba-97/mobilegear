@@ -90,7 +90,7 @@ const AdminReviews: React.FC = () => {
       )}
 
       {reviews.length === 0 ? (
-        <p data-test="admin-reviews-empty" className="text-center text-[#7A7A8C] font-body py-12">
+        <p data-test="admin-reviews-empty" className="text-center text-[#9B9BAD] font-body py-12">
           No reviews match this filter.
         </p>
       ) : (
@@ -111,7 +111,7 @@ const AdminReviews: React.FC = () => {
                   </p>
                   <p className="text-[#F0EEFF] font-body font-semibold text-sm mt-1">
                     {review.title}{" "}
-                    <span className="text-[#7A7A8C] font-normal text-xs">
+                    <span className="text-[#9B9BAD] font-normal text-xs">
                       by {review.author} · {"★".repeat(review.rating)}
                       {"☆".repeat(5 - review.rating)}
                     </span>
