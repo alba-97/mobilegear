@@ -36,7 +36,9 @@ describe("Login page", () => {
   });
 
   it("has a link to register page", () => {
-    cy.getBySel("register-link").first().click();
+    // The navbar copy is hidden below lg (1000px default viewport), so target
+    // the link rendered by the page.
+    cy.getBySel("register-link").last().click();
     cy.url().should("include", "/register");
   });
 });

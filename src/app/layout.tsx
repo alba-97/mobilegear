@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ReduxProviders>
           <div
             data-test="app-container"
-            className="min-h-screen bg-[#09090F] overflow-x-clip"
+            className="min-h-screen bg-[#09090F]"
             suppressHydrationWarning
           >
             <Navbar />
