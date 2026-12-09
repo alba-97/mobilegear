@@ -50,7 +50,10 @@ const Inventory: React.FC = () => {
         </p>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div
+        data-test="inventory-stats"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8"
+      >
         {[
           { label: "Products", value: String(stats.products), test: "stat-products" },
           { label: "Units in stock", value: String(stats.units), test: "stat-units" },

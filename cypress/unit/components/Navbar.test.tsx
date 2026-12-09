@@ -251,4 +251,86 @@ describe("Navbar", () => {
     expect(screen.getByTestId("mobile-menu")).toHaveAttribute("hidden");
     expect(screen.queryByTestId("mobile-navbar-search")).not.toBeInTheDocument();
   });
+
+  describe("responsive breakpoint", () => {
+    const visibility = (el: HTMLElement | null) => el?.className ?? "";
+
+    it("shows the guest cluster only from lg", () => {
+      renderWith();
+      const cluster = screen.getByTestId("login-link").parentElement;
+
+      expect(cluster).toHaveClass("hidden");
+      expect(cluster).toHaveClass("lg:flex");
+      expect(visibility(cluster)).not.toMatch(/(^|\s)md:/);
+      expect(visibility(screen.getByTestId("register-link").parentElement)).not.toMatch(
+        /(^|\s)md:/,
+      );
+    });
+
+    it("shows the notification bell wrapper only from lg", () => {
+      renderWith(user);
+      const wrapper = screen.getByTestId("notification-bell-wrap").parentElement;
+
+      expect(wrapper).toHaveClass("hidden");
+      expect(wrapper).toHaveClass("lg:block");
+      expect(visibility(wrapper)).not.toMatch(/(^|\s)md:/);
+    });
+
+    it("shows the user menu wrapper only from lg", () => {
+      renderWith(user);
+      const wrapper = screen.getByTestId("user-name").parentElement;
+
+      expect(wrapper).toHaveClass("relative");
+      expect(wrapper).toHaveClass("hidden");
+      expect(wrapper).toHaveClass("lg:block");
+      expect(visibility(wrapper)).not.toMatch(/(^|\s)md:/);
+    });
+
+    it("hides the toggle and the panel from lg while keeping the toggle tap target", () => {
+      renderWith();
+
+      const toggle = screen.getByTestId("mobile-menu-toggle");
+      expect(toggle).toHaveClass("lg:hidden");
+      expect(toggle).toHaveClass("h-11");
+      expect(toggle).toHaveClass("w-11");
+      expect(visibility(toggle)).not.toMatch(/(^|\s)md:/);
+
+      const panel = screen.getByTestId("mobile-menu");
+      expect(panel).toHaveClass("lg:hidden");
+      expect(visibility(panel)).not.toMatch(/(^|\s)md:/);
+    });
+
+    it("closes the panel only when the viewport reaches 1024px", () => {
+      const listeners: Array<() => void> = [];
+      const matchMedia = vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addEventListener: (_: string, cb: () => void) => listeners.push(cb),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+      const original = window.matchMedia;
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: matchMedia,
+      });
+
+      try {
+        renderWith();
+        const queries = matchMedia.mock.calls.map(([query]) => query);
+        expect(queries).toContain("(min-width: 1024px)");
+        expect(queries).not.toContain("(min-width: 768px)");
+      } finally {
+        Object.defineProperty(window, "matchMedia", {
+          writable: true,
+          configurable: true,
+          value: original,
+        });
+      }
+    });
+  });
 });

@@ -81,7 +81,7 @@ const Navbar = () => {
   // Never leave the panel open behind the desktop layout when the viewport grows.
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(min-width: 768px)");
+    const query = window.matchMedia("(min-width: 1024px)");
     const handleChange = () => {
       if (query.matches) setIsMenuOpen(false);
     };
@@ -121,7 +121,7 @@ const Navbar = () => {
         </Link>
 
         <div className="flex items-center gap-4 md:gap-7">
-          <div className="hidden md:flex items-center gap-7">
+          <div className="hidden lg:flex items-center gap-7">
             <SearchBox />
             <Link
               href="/products"
@@ -190,13 +190,13 @@ const Navbar = () => {
           </Link>
 
           {mounted && (
-            <div className="hidden md:block">
+            <div className="hidden lg:block">
               <NotificationBell />
             </div>
           )}
 
           {mounted && isAuthenticated ? (
-            <div className="relative hidden md:block" ref={dropdownRef}>
+            <div className="relative hidden lg:block" ref={dropdownRef}>
               <button
                 data-test="user-name"
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -266,7 +266,7 @@ const Navbar = () => {
               </AnimatePresence>
             </div>
           ) : (
-            <div className="hidden md:flex items-center gap-4">
+            <div className="hidden lg:flex items-center gap-4">
               <Link
                 href="/login"
                 data-test="login-link"
@@ -292,7 +292,7 @@ const Navbar = () => {
             aria-expanded={isMenuOpen}
             aria-controls="mobile-menu"
             onClick={() => setIsMenuOpen((open) => !open)}
-            className="md:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#252535] text-[#9B9BAD] hover:text-[#F0EEFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4500] transition-colors"
+            className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#252535] text-[#9B9BAD] hover:text-[#F0EEFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4500] transition-colors"
           >
             {isMenuOpen ? (
               <BsXLg aria-hidden="true" focusable="false" className="text-xl" />
@@ -308,7 +308,7 @@ const Navbar = () => {
         ref={menuRef}
         data-test="mobile-menu"
         hidden={!isMenuOpen}
-        className="md:hidden border-t border-[#252535] bg-[#13131C]"
+        className="lg:hidden border-t border-[#252535] bg-[#13131C]"
       >
         {isMenuOpen && (
           <div className="container mx-auto px-6 py-4">
