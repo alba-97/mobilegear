@@ -20,7 +20,7 @@ const SearchBox: React.FC<{
   /** Called after a submit navigates away (lets the mobile panel close). */
   onNavigate?: () => void;
 }> = ({
-  className = "relative hidden md:block w-64",
+  className = "relative hidden lg:block w-64",
   inputTestId = "navbar-search",
   onNavigate,
 }) => {

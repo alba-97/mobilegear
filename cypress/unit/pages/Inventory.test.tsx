@@ -71,4 +71,18 @@ describe("Admin Inventory page", () => {
     renderWith();
     expect(await screen.findByTestId("inventory-healthy")).toBeInTheDocument();
   });
+
+  it("stacks the stat cards on phones and keeps the 2/4-column rhythm above", async () => {
+    renderWith();
+    const stats = await screen.findByTestId("inventory-stats");
+
+    expect(stats).toHaveClass("grid");
+    expect(stats).toHaveClass("grid-cols-1");
+    expect(stats).toHaveClass("sm:grid-cols-2");
+    expect(stats).toHaveClass("lg:grid-cols-4");
+    expect(screen.getByTestId("stat-value")).toHaveTextContent("$5000.00");
+    expect(screen.getByTestId("stat-products")).toHaveTextContent("36");
+    expect(screen.getByTestId("stat-units")).toHaveTextContent("100");
+    expect(screen.getByTestId("stat-out")).toHaveTextContent("0");
+  });
 });

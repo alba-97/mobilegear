@@ -34,12 +34,12 @@ const Pagination: React.FC<PaginationProps> = ({
   const disabledBtn = `${baseBtn} bg-[#13131C] border border-[#252535] text-[#3A3A4A] cursor-not-allowed`;
 
   return (
-    <div data-test="pagination" className="flex justify-center items-center gap-1.5 mt-10">
+    <div data-test="pagination" className="flex flex-wrap justify-center items-center gap-1.5 mt-10">
       <button
         data-test="pagination-first"
         onClick={() => onPageChange(1)}
         disabled={currentPage === 1}
-        className={currentPage === 1 ? disabledBtn : normalBtn}
+        className={`${currentPage === 1 ? disabledBtn : normalBtn} hidden sm:inline-flex`}
       >
         First
       </button>
@@ -75,7 +75,7 @@ const Pagination: React.FC<PaginationProps> = ({
         data-test="pagination-last"
         onClick={() => onPageChange(totalPages)}
         disabled={currentPage === totalPages || Boolean(isNextDisabled)}
-        className={currentPage === totalPages || Boolean(isNextDisabled) ? disabledBtn : normalBtn}
+        className={`${currentPage === totalPages || Boolean(isNextDisabled) ? disabledBtn : normalBtn} hidden sm:inline-flex`}
       >
         Last
       </button>

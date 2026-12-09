@@ -257,4 +257,39 @@ describe("Pagination - Branch Coverage", () => {
     expect(pages.length).toBe(5);
     expect(pages[0]).toHaveTextContent("2");
   });
+
+  describe("small screens", () => {
+    it("wraps its controls instead of pushing First and Last out of the container", async () => {
+      render(<Pagination currentPage={3} totalPages={10} onPageChange={vi.fn()} />);
+      const wrapper = screen.getByTestId("pagination");
+
+      expect(wrapper.className).toMatch(/flex-wrap/);
+      expect(wrapper.className).toMatch(/justify-center/);
+      expect(screen.getByTestId("pagination-first")).toHaveClass("hidden", "sm:inline-flex");
+      expect(screen.getByTestId("pagination-prev")).toBeInTheDocument();
+      expect(await screen.findAllByTestId("pagination-page")).toHaveLength(5);
+      expect(screen.getByTestId("pagination-next")).toBeInTheDocument();
+      expect(screen.getByTestId("pagination-last")).toHaveClass("hidden", "sm:inline-flex");
+    });
+
+    it("keeps the First/Last hiding in the disabled state too", async () => {
+      render(<Pagination currentPage={1} totalPages={10} onPageChange={vi.fn()} />);
+
+      expect(screen.getByTestId("pagination-first")).toHaveClass("hidden", "sm:inline-flex");
+      expect(screen.getByTestId("pagination-last").className).toMatch(/hidden sm:inline-flex/);
+    });
+
+    it("keeps every control clickable while wrapped", () => {
+      const onPageChange = vi.fn();
+      render(<Pagination currentPage={1} totalPages={10} onPageChange={onPageChange} />);
+
+      fireEvent.click(screen.getByTestId("pagination-next"));
+      fireEvent.click(screen.getByTestId("pagination-last"));
+      fireEvent.click(screen.getAllByTestId("pagination-page")[1]);
+
+      expect(onPageChange).toHaveBeenNthCalledWith(1, 2);
+      expect(onPageChange).toHaveBeenNthCalledWith(2, 10);
+      expect(onPageChange).toHaveBeenNthCalledWith(3, 2);
+    });
+  });
 });

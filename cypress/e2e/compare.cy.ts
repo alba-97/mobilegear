@@ -1,5 +1,6 @@
 describe("Compare page", () => {
   beforeEach(() => {
+    cy.viewport(1280, 800);
     cy.intercept("GET", "/api/products*", { fixture: "products.json" });
   });
 
